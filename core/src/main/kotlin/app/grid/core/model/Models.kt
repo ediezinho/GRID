@@ -1,0 +1,140 @@
+package app.grid.core.model
+
+import app.grid.core.obd.CustomPid
+import app.grid.core.race.Route
+import app.grid.core.race.Run
+import app.grid.core.telemetry.AccelResult
+import kotlinx.serialization.Serializable
+
+/** Relação ar/combustível estequiométrica e densidade (g/L). Gasolina brasileira considera a mistura E30. */
+@Serializable
+enum class FuelType(val label: String, val afr: Double, val densityGl: Double) {
+    GASOLINE_BR("Gasolina (BR)", 12.9, 758.0),
+    ETHANOL("Etanol", 8.4, 809.0),
+    GASOLINE_E10("Gasolina E10", 14.1, 748.0),
+    GNV("GNV", 17.2, 717.0),
+}
+
+@Serializable
+data class CarProfile(
+    val brand: String = "Honda", val model: String = "Civic", val year: Int = 2001, val powerCv: Int = 115,
+    val displacementL: Double = 1.668, val massKg: Int = 1155, val tankL: Double = 50.0,
+    val fuel: FuelType = FuelType.GASOLINE_BR, val volumetricEfficiency: Double = 0.82, val fuelCorrection: Double = 1.0,
+    val redline: Int = 6800,
+) { val title get() = "$brand $model $year" }
+
+@Serializable
+data class DriverProfile(
+    val id: String, val name: String = "", val car: CarProfile = CarProfile(),
+    val topSpeed: Double = 0.0, val best: Map<String, AccelResult> = emptyMap(), val totalKm: Double = 0.0,
+)
+
+@Serializable enum class ThemeMode(val label: String) { DARK("Escuro"), LIGHT("Claro"), HEADLIGHT("Farol / sistema"), SUN("Pôr do sol") }
+
+@Serializable enum class LinkKind(val label: String) { CLASSIC("Bluetooth"), BLE("Bluetooth LE"), WIFI("Wi-Fi"), DEMO("Demonstração") }
+
+@Serializable data class Adapter(val kind: LinkKind, val address: String, val name: String)
+
+@Serializable enum class CardType(val label: String) {
+    SENSOR("Sensor"), GMETER("Força G"), MAP("Minimapa"), CAMERA("Câmera"), TRIP("Trajeto"), ACCEL("Arrancada"), RACE("Percurso")
+}
+
+@Serializable enum class Viz(val label: String) {
+    GAUGE("Velocímetro"), ARC("Arco"), BAR("Barra"), NUMBER("Número"), GRAPH("Gráfico"), LEDS("Shift light")
+}
+
+/** Um card. w/h são células de uma página 6x6; o empacotador adapta a outras telas. */
+@Serializable
+data class CardSpec(
+    val id: String, val type: CardType = CardType.SENSOR, val sensor: String? = null, val viz: Viz = Viz.GAUGE,
+    val w: Int = 2, val h: Int = 2, val min: Double? = null, val max: Double? = null, val warn: Double? = null,
+    val color: Long? = null, val camera: String? = null, val zoom: Float = 16.2f, val headingUp: Boolean = true,
+)
+
+@Serializable data class DashPage(val id: String, val name: String, val cards: List<CardSpec>)
+
+@Serializable data class Preset(val id: String, val name: String, val accent: Long, val theme: ThemeMode, val pages: List<DashPage>)
+
+@Serializable
+data class FuelEntry(
+    val id: String, val at: Long, val odometer: Double, val liters: Double, val pricePerL: Double,
+    val full: Boolean = true, val station: String = "", val estimatedLiters: Double? = null,
+) { val total get() = liters * pricePerL }
+
+@Serializable data class Friend(val profile: DriverProfile, val addedAt: Long)
+
+@Serializable
+data class AppState(
+    val accent: Long = 0xFF00D5C0, val theme: ThemeMode = ThemeMode.HEADLIGHT,
+    val profile: DriverProfile = DriverProfile(id = ""),
+    val pages: List<DashPage> = emptyList(), val presets: List<Preset> = emptyList(),
+    val adapter: Adapter? = null, val protocol: String? = null, val autoConnect: Boolean = true,
+    val autoTrip: Boolean = true, val autoRecord: Boolean = false, val recordCamera: String? = null, val recordCapGb: Int = 8,
+    val fuelPrice: Double = 6.20, val fuel: List<FuelEntry> = emptyList(), val litersSinceFill: Double = 0.0,
+    val customPids: List<CustomPid> = emptyList(), val friends: List<Friend> = emptyList(),
+    val keepScreenOn: Boolean = true, val onboarded: Boolean = false, val mirrorHud: Boolean = false,
+)
+
+/** Arquivo .grid trocado entre amigos: um cartão de piloto ou um percurso com seus tempos. */
+@Serializable
+data class ShareFile(val version: Int = 1, val from: DriverProfile, val route: Route? = null, val runs: List<Run> = emptyList())
+
+@Serializable
+data class TripMeta(
+    val id: String, val startedAt: Long, val endedAt: Long, val km: Double, val liters: Double, val cost: Double,
+    val topSpeed: Double, val avgSpeed: Double, val accel: List<AccelResult> = emptyList(), val demo: Boolean = false,
+)
+
+/** Uma amostra do trajeto, gravada em texto linha a linha: se o app ou a multimídia desligar, nada se perde. */
+data class TripPoint(
+    val t: Int, val lat: Double?, val lon: Double?, val speed: Float?, val rpm: Float?, val map: Float?,
+    val throttle: Float?, val coolant: Float?, val kml: Float?, val power: Float?, val torque: Float?,
+) {
+    fun encode(): String = listOf(
+        t.toString(), lat?.let { "%.6f".format(java.util.Locale.ROOT, it) } ?: "", lon?.let { "%.6f".format(java.util.Locale.ROOT, it) } ?: "",
+        n(speed), n(rpm), n(map), n(throttle), n(coolant), n(kml), n(power), n(torque),
+    ).joinToString(";")
+
+    companion object {
+        private fun n(v: Float?) = v?.let { "%.1f".format(java.util.Locale.ROOT, it) } ?: ""
+        fun decode(s: String): TripPoint? {
+            val f = s.split(';')
+            if (f.size < 11) return null
+            fun x(i: Int) = f[i].toFloatOrNull()
+            return TripPoint(f[0].toIntOrNull() ?: return null, f[1].toDoubleOrNull(), f[2].toDoubleOrNull(), x(3), x(4), x(5), x(6), x(7), x(8), x(9), x(10))
+        }
+    }
+}
+
+data class FuelStats(val avgKml: Double?, val lastKml: Double?, val costPerKm: Double?, val avgPrice: Double?, val spent30d: Double)
+
+object FuelLog {
+    /** Consumo real só entre tanques cheios; abastecimentos parciais entram na soma de litros. */
+    fun stats(entries: List<FuelEntry>, now: Long): FuelStats {
+        val e = entries.sortedBy { it.odometer }
+        val legs = ArrayList<Triple<Double, Double, Double>>()
+        var base: FuelEntry? = null; var l = 0.0; var cost = 0.0
+        for (x in e) {
+            if (base != null) { l += x.liters; cost += x.total }
+            if (x.full) {
+                base?.let { b -> if (x.odometer > b.odometer && l > 0) legs += Triple(x.odometer - b.odometer, l, cost) }
+                base = x; l = 0.0; cost = 0.0
+            }
+        }
+        val km = legs.sumOf { it.first }; val lit = legs.sumOf { it.second }
+        val allL = entries.sumOf { it.liters }
+        return FuelStats(
+            if (lit > 0) km / lit else null, legs.lastOrNull()?.let { it.first / it.second },
+            if (km > 0) legs.sumOf { it.third } / km else null,
+            if (allL > 0) entries.sumOf { it.total } / allL else null,
+            entries.filter { now - it.at < 30L * 86_400_000 }.sumOf { it.total },
+        )
+    }
+
+    /** Corrige o consumo calculado usando a bomba do posto: litros reais ÷ litros que o app estimou. */
+    fun correction(current: Double, realLiters: Double, estimated: Double): Double? {
+        if (realLiters < 8 || estimated < 5) return null
+        val f = current * realLiters / estimated
+        return f.takeIf { it in 0.5..2.0 }
+    }
+}
