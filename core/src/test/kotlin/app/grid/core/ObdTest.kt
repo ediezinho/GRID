@@ -94,6 +94,19 @@ class ObdTest {
         assertFailsWith<ElmException> { ObdEngine(Telemetry(), { emptySet() }, now = { 0 }).run(dead, null) {} }
     }
 
+    /** Velocidade inteira, chegando pelo protocolo com atraso de K-line, contra o tempo exato do carro simulado. */
+    @Test fun launchTimedThroughTheWholeStack() = runTest {
+        val straight = listOf(GeoPoint(-23.0, -46.0), GeoPoint(-23.2, -46.0))
+        val ref = SimCar(straight); var t = 0.0; var t0 = 0.0; while (ref.speed < 100) { ref.step(0.05); t += 0.05; if (ref.speed == 0.0) t0 = t }
+        val tel = Telemetry(); val clock = { testScheduler.currentTime + 1 }; val out = HashMap<String, Double>()
+        val e = ObdEngine(tel, { setOf(S.RPM, S.SPEED, S.THROTTLE) }, now = clock)
+        val timer = app.grid.core.telemetry.AccelTimer { out[it.key] = it.seconds }
+        val job = launch { e.run(ElmSimulator(SimCar(straight), now = clock), "3") {} }
+        val feed = launch { tel.flow(S.SPEED).collect { r -> r?.let { timer.feed(it.t, it.value) } } }
+        advanceTimeBy(40_000); job.cancel(); feed.cancel()
+        assertEquals(t - t0, out["0-100"]!!, 0.35)
+    }
+
     @Test fun diagnosticsEndToEnd() = runTest {
         val tel = Telemetry(); val clock = { testScheduler.currentTime + 1 }
         val e = ObdEngine(tel, { setOf(S.RPM) }, now = clock)

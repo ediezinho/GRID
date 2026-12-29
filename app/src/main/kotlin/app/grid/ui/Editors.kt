@@ -76,8 +76,8 @@ fun CardEditor(pageId: String, card: CardSpec, onClose: () -> Unit) {
         if (card.color != null) Action("Usar a cor do app", { set { it.copy(color = null) } }, primary = false)
         if (moving) { Heading("Mover para"); Choice(s.pages.filter { it.id != pageId }, null, { it?.name ?: "" }, { p -> p?.let { g.store.moveCard(pageId, it.id, card.id) }; onClose() }) }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (s.pages.size > 1 && !moving) Action("Mover", { moving = true }, Modifier.weight(1f), Ico.MOVE, primary = false)
-            Action("Duplicar", { g.store.addCard(pageId, card.copy(id = newId())); onClose() }, Modifier.weight(1f), Ico.COPY, primary = false)
+            if (s.pages.size > 1 && !moving) Action("Mover", { moving = true }, Modifier.weight(1f), primary = false)
+            Action("Duplicar", { g.store.addCard(pageId, card.copy(id = newId())); onClose() }, Modifier.weight(1f), primary = false)
             Action("Remover", { g.store.removeCard(pageId, card.id); onClose() }, Modifier.weight(1f), danger = true)
         }
     }

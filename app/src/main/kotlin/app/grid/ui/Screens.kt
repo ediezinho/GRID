@@ -197,6 +197,7 @@ fun DiagScreen(onBack: () -> Unit) = Frame("Diagnóstico", onBack) {
         try { rep = withContext(Dispatchers.Default) { g.drive.engine.exclusive { Diagnostics.read(it, g.drive.engine.isCan, online.supported) } } }
         catch (e: Exception) { msg = if (e is ElmException) e.message else "A leitura falhou" } finally { busy = false }
     } }
+    LaunchedEffect(online != null) { if (online != null && rep == null) read() }
     if (ask) Confirm("Apagar códigos?", "A luz da injeção apaga e os monitores de emissões voltam ao zero. Se o defeito continuar, o código volta. Faça com o motor desligado e a chave ligada.", "Apagar", { ask = false }) {
         busy = true; scope.launch {
             try { val ok = withContext(Dispatchers.Default) { g.drive.engine.exclusive { Diagnostics.clear(it) } }; msg = if (ok) "Códigos apagados" else "A ECU recusou. Desligue o motor, deixe a chave ligada e tente de novo" }
@@ -307,7 +308,7 @@ private fun speedLines(p: List<TripPoint>, top: Float, c: GridColors): List<MapL
 }
 
 @Composable
-private fun ColumnScope.TripCharts(p: List<TripPoint>, cursor: Int, onCursor: (Int) -> Unit) {
+internal fun ColumnScope.TripCharts(p: List<TripPoint>, cursor: Int, onCursor: (Int) -> Unit) {
     val c = LocalColors.current
     val all = remember(p, c) { listOf(
         Series("Velocidade", "km/h", 0, c.accentText, 200f) { it.speed }, Series("RPM", "rpm", 0, Color(0xFFF2A93B), 8000f) { it.rpm }, Series("Coletor", "kPa", 0, Color(0xFFA594F9), 105f) { it.map },

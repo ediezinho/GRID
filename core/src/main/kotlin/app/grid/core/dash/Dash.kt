@@ -6,7 +6,8 @@ import app.grid.core.obd.S
 data class Placed(val card: CardSpec, val x: Int, val y: Int, val w: Int, val h: Int)
 data class Packed(val items: List<Placed>, val cols: Int, val rows: Int)
 
-enum class Shape { WIDE, TALL, SLIM }
+/** DUO é a meia tela do Android Auto: duas colunas iguais, sem card de destaque. */
+enum class Shape { WIDE, TALL, SLIM, DUO }
 
 /** Encaixa os cards e estica os vizinhos sobre os buracos, para a página sempre fechar um retângulo. */
 object GridPacker {
@@ -45,12 +46,30 @@ object GridPacker {
         return Packed(placed, cols, rows)
     }
 
+    /** Android Auto não rola a tela: o que passa de maxRows vira outra página. */
+    fun split(cards: List<CardSpec>, shape: Shape, maxRows: Int): List<List<CardSpec>> {
+        val out = ArrayList<List<CardSpec>>(); var cur = emptyList<CardSpec>()
+        for (c in cards) {
+            if (cur.isNotEmpty() && pack(cur + c, shape).rows > maxRows) { out += cur; cur = emptyList() }
+            cur = cur + c
+        }
+        if (cur.isNotEmpty()) out += cur
+        return out
+    }
+
     private fun size(c: CardSpec, shape: Shape): Pair<Int, Int> {
         val w = c.w.coerceIn(1, 6); val h = c.h.coerceIn(1, 6)
         val flat = c.type == CardType.SENSOR && (c.viz == Viz.BAR || c.viz == Viz.NUMBER || c.viz == Viz.LEDS)
         return when (shape) {
             Shape.WIDE -> w to h
-            Shape.TALL -> (if (w <= 3) 3 else 6) to (if (flat) h.coerceAtMost(2) else if (w <= 3) 4 else 5)
+            Shape.TALL -> when {
+                flat -> (if (w <= 3) 3 else 6) to h.coerceAtMost(2)
+                // Card mais alto da página vira o destaque; listas precisam da largura toda para caber o texto.
+                w > 3 || h >= 6 && c.type == CardType.SENSOR -> 6 to 5
+                c.type == CardType.ACCEL || c.type == CardType.TRIP -> 6 to 4
+                else -> 3 to 3
+            }
+            Shape.DUO -> (if (w <= 3 || !flat) 3 else 6) to (if (flat) 2 else 3)
             Shape.SLIM -> 6 to (if (flat) 2 else 5)
         }
     }

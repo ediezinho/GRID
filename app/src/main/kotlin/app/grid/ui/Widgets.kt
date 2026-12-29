@@ -111,6 +111,7 @@ fun Prompt(title: String, label: String, initial: String, action: String, onDism
     Sheet(title, onDismiss) { Field(label, t, { t = it.take(60) }); Action(action, { onOk(t.trim()); onDismiss() }, enabled = t.isNotBlank()) }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ColorPicker(selected: Long, onPick: (Long) -> Unit) {
     val c = LocalColors.current
@@ -127,7 +128,8 @@ fun ColorPicker(selected: Long, onPick: (Long) -> Unit) {
     var hue by remember(selected) { mutableFloatStateOf(hsv[0]) }
     Dim("Ajuste fino da cor")
     Slider(hue, { hue = it }, valueRange = 0f..360f, onValueChangeFinished = { onPick(android.graphics.Color.HSVToColor(floatArrayOf(hue, hsv[1].coerceAtLeast(0.6f), hsv[2].coerceAtLeast(0.7f))).toLong() and 0xFFFFFFFFL) },
-        colors = SliderDefaults.colors(thumbColor = Color.hsv(hue.coerceIn(0f, 359.9f), 0.9f, 1f), activeTrackColor = Color.hsv(hue.coerceIn(0f, 359.9f), 0.9f, 1f)))
+        colors = SliderDefaults.colors(thumbColor = Color.hsv(hue.coerceIn(0f, 359.9f), 0.9f, 1f)),
+        track = { Box(Modifier.fillMaxWidth().height(14.dp).clip(CircleShape).background(androidx.compose.ui.graphics.Brush.horizontalGradient((0..6).map { Color.hsv(it * 59.9f, 0.85f, 1f) }))) })
 }
 
 @Composable

@@ -85,8 +85,10 @@ class DashRenderer(private val car: CarContext, private val lifecycle: Lifecycle
     private var screen: Presentation? = null
     private var owner: Owner? = null
     private val area = mutableStateOf<Rect?>(null)
-    private val pager = object : PagerState(0) { override val pageCount get() = GridApp.graph.store.state.value.pages.size }
+    private val count = mutableIntStateOf(1)
+    private val pager = object : PagerState(0) { override val pageCount get() = count.intValue }
     private var pulled = 0f
+    internal val drawing get() = screen != null
 
     init { lifecycle.addObserver(this) }
 
@@ -113,7 +115,7 @@ class DashRenderer(private val car: CarContext, private val lifecycle: Lifecycle
                         val pad = if (a == null || a.isEmpty) Modifier else with(d) {
                             Modifier.padding(a.left.coerceAtLeast(0).toDp(), a.top.coerceAtLeast(0).toDp(), (c.width - a.right).coerceAtLeast(0).toDp(), (c.height - a.bottom).coerceAtLeast(0).toDp())
                         }
-                        Box(Modifier.fillMaxSize().background(LocalColors.current.bg).then(pad)) { Dashboard(pager, {}, {}, car = true) }
+                        Box(Modifier.fillMaxSize().background(LocalColors.current.bg).then(pad)) { Dashboard(pager, {}, {}, car = true) { count.intValue = it } }
                     }
                 }
             }

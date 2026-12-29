@@ -122,10 +122,16 @@ private fun MapCard(card: CardSpec, accent: Color, touch: Boolean) {
 private fun CameraCard(card: CardSpec) {
     val g = LocalGraph.current; val c = LocalColors.current
     val rec by g.camera.recording.collectAsState(); val err by g.camera.error.collectAsState()
-    val info = remember(card.camera) { g.camera.info(card.camera) }
+    var ok by remember { mutableStateOf(g.camera.allowed()) }
+    LaunchedEffect(ok) { while (!ok) { kotlinx.coroutines.delay(1000); ok = g.camera.allowed() } }
+    val info = remember(card.camera, ok) { g.camera.info(card.camera) }
+    val activity = androidx.activity.compose.LocalActivity.current
     Box(Modifier.fillMaxSize().background(Color.Black), Alignment.Center) {
         when {
-            !g.camera.allowed() -> Text("Permita a câmera em Ajustes do Android", color = Color.White, fontSize = 13.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(12.dp))
+            !ok -> Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(if (activity != null) "O GRID ainda não pode usar a câmera" else "Libere a câmera abrindo o GRID no celular", color = Color.White, fontSize = 14.sp, textAlign = TextAlign.Center)
+                if (activity != null) Action("Permitir câmera", { androidx.core.app.ActivityCompat.requestPermissions(activity, arrayOf(android.Manifest.permission.CAMERA), 7) })
+            }
             info == null -> Text("Nenhuma câmera disponível para apps neste aparelho", color = Color.White, fontSize = 13.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(16.dp))
             else -> {
                 val key = remember { Any() }

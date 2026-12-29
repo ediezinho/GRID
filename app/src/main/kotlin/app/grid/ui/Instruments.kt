@@ -88,7 +88,7 @@ fun Gauge(live: Live, accent: Color, modifier: Modifier = Modifier, shiftDown: B
         val o = Offset(size.width / 2, if (shiftDown && size.height < size.width * 1.12f) size.height - r - size.height * 0.02f else size.height / 2)
         val th = r * 0.13f
         val div = if (live.max >= 2000) 1000.0 else 1.0
-        val step = niceStep(live.max - live.min, 9)
+        val step = niceStep(live.max - live.min, 11)
         val majors = generateSequence(ceil(live.min / step - 1e-6) * step) { it + step }.takeWhile { it <= live.max + step * 1e-6 }.toList()
         val dec = if (step / div >= 1) 0 else if (step / div >= 0.1) 1 else 2
         val labels = majors.map { v ->
@@ -130,7 +130,7 @@ fun Gauge(live: Live, accent: Color, modifier: Modifier = Modifier, shiftDown: B
 
 @Composable
 fun ArcGauge(live: Live, accent: Color, modifier: Modifier = Modifier) {
-    val c = LocalColors.current; val m = rememberTextMeasurer(16); val f by live.sweep(); val text = live.text; val alert = live.alert
+    val c = LocalColors.current; val m = rememberTextMeasurer(16); val f by live.sweep(); val text = live.text; val alert = live.alert; val has = live.value != null
     Canvas(modifier.fillMaxSize()) {
         val r = min(size.width / 2, size.height / 1.72f) * 0.94f
         val o = Offset(size.width / 2, r + (size.height - r * 1.72f) / 2)
@@ -138,8 +138,8 @@ fun ArcGauge(live: Live, accent: Color, modifier: Modifier = Modifier) {
         val tl = Offset(o.x - r + th / 2, o.y - r + th / 2); val sz = Size(2 * r - th, 2 * r - th)
         val col = if (alert) c.warn else accent
         drawArc(c.ring, 150f, 240f, false, tl, sz, style = Stroke(th))
-        val zero = if (live.min < 0) live.frac(0.0) else 0f
-        drawArc(col, 150f + 240f * min(zero, f), 240f * abs(f - zero), false, tl, sz, style = Stroke(th))
+        val zero = if (live.max > 0 && live.min < -0.4 * live.max) live.frac(0.0) else 0f
+        if (has) drawArc(col, 150f + 240f * min(zero, f), 240f * abs(f - zero), false, tl, sz, style = Stroke(th))
         live.warn?.takeIf { it < live.max }?.let { w ->
             val a = live.frac(w); drawArc(c.warn, 150f + 240f * a, 240f * (1 - a), false, Offset(o.x - r - th * 0.32f, o.y - r - th * 0.32f), Size(2 * r + th * 0.64f, 2 * r + th * 0.64f), style = Stroke(th * 0.16f))
         }
@@ -150,14 +150,15 @@ fun ArcGauge(live: Live, accent: Color, modifier: Modifier = Modifier) {
 
 @Composable
 fun BarMeter(live: Live, accent: Color, modifier: Modifier = Modifier) {
-    val c = LocalColors.current; val f by live.sweep(); val alert = live.alert
+    val c = LocalColors.current; val f by live.sweep(); val alert = live.alert; val has = live.value != null
     Canvas(modifier) {
         val rad = CornerRadius(size.height * 0.24f)
         val clip = Path().apply { addRoundRect(RoundRect(Rect(Offset.Zero, size), rad)) }
         drawRoundRect(c.ring, cornerRadius = rad)
         clipPath(clip) {
-            val zero = if (live.min < 0 && live.max > 0) live.frac(0.0) else 0f
-            drawRect(if (alert) c.warn else accent, Offset(size.width * min(zero, f), 0f), Size(size.width * abs(f - zero), size.height))
+            // Só parte do zero quando o negativo tem sentido próprio (vácuo, ajuste de mistura), não em temperatura.
+            val zero = if (live.max > 0 && live.min < -0.4 * live.max) live.frac(0.0) else 0f
+            if (has) drawRect(if (alert) c.warn else accent, Offset(size.width * min(zero, f), 0f), Size(size.width * abs(f - zero), size.height))
             for (i in 1..3) drawLine(if (c.dark) Color(0xFF6B7277) else c.text.copy(alpha = 0.65f), Offset(size.width * i / 4, 0f), Offset(size.width * i / 4, size.height), 1.2.dp.toPx())
             if (zero > 0f) drawLine(c.text, Offset(size.width * zero, 0f), Offset(size.width * zero, size.height), 2.dp.toPx())
         }
@@ -200,7 +201,8 @@ fun Sparkline(live: Live, accent: Color, modifier: Modifier = Modifier, seconds:
         }
         if (pts.size < 2) return@Canvas
         val path = Path(); var last = 0L; var x0 = 0f
-        fun x(t: Long) = pad + (size.width - pad) * (1 - (now - t).toFloat() / (seconds * 1000)); fun y(v: Double) = size.height * (0.94f - 0.88f * live.frac(v))
+        fun x(t: Long) = pad + (size.width - pad) * (1 - (now - t).toFloat() / (seconds * 1000))
+        fun y(v: Double) = size.height * (0.94f - 0.88f * live.frac(v))
         for (p in pts) { val px = x(p.t); val py = y(p.value); if (last == 0L || p.t - last > 4000) { path.moveTo(px, py); if (last == 0L) x0 = px } else path.lineTo(px, py); last = p.t }
         val fill = Path().apply { addPath(path); lineTo(x(last), size.height * 0.94f); lineTo(x0, size.height * 0.94f); close() }
         drawPath(fill, Brush.verticalGradient(listOf(accent.copy(alpha = 0.32f), Color.Transparent)))

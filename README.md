@@ -1,1 +1,68 @@
 # GRID
+
+Painel OBD2 para Android, multimídia do carro e Android Auto. Lê o carro por um adaptador ELM327 (Bluetooth ou Wi-Fi), o GPS e os sensores do aparelho.
+
+## O que já faz
+
+- **Painel**: páginas que passam com o dedo, cards que se encaixam sozinhos na tela, cada um com ícone e menu próprio (sensor, visual, tamanho). Cor, tema claro, escuro ou automático e presets salvos.
+- **Cards**: relógio, barra, número, gráfico, força G, minimapa, câmera, arrancada, volta e consumo.
+- **Minimapa**: a sua rota desde a partida, com velocidade em cada ponto. Usa OpenStreetMap e guarda no aparelho as regiões por onde você passa.
+- **Trajetos**: grava sozinho e mostra mapa, gráficos e resumo.
+- **Percursos**: circuito ou ponto a ponto, criado dirigindo. Voltas e fantasma do melhor tempo. Compartilhe por arquivo `.grid`.
+- **Carro**: consumo, custo, abastecimentos, códigos de falha (ler e apagar), todos os sensores e sensores próprios por fórmula.
+- **Demonstração**: um carro simulado dá voltas em Interlagos, sem adaptador.
+
+## Instalar
+
+**Celular ou multimídia:** copie o APK, abra e permita a instalação de fontes desconhecidas. Precisa de Android 7 ou mais novo. No GRID, toque em **Conectar** e escolha o adaptador. Se pedir senha, tente `1234` ou `0000`.
+
+O ELM327 atende um aparelho por vez: feche o Car Scanner antes e escolha entre celular e multimídia.
+
+**Android Auto:** num carro de verdade, o Android Auto só mostra este tipo de app quando ele vem da Google Play. O APK instalado à mão não aparece lá, mesmo com "Fontes desconhecidas" ligado ([documentação](https://developer.android.com/training/cars/testing)). O caminho é o teste interno da Play:
+
+1. Crie uma conta de desenvolvedor na Google Play Console.
+2. Crie o app e envie `GRID-x.y.z-play.aab` em **Teste interno**.
+3. Adicione o seu e-mail como testador e instale pelo link que a Play gera.
+
+O GRID ocupa o espaço do mapa, no lugar do Waze, e a música continua no app dela.
+
+Enquanto não tiver a conta, dá para ver no computador com o [Desktop Head Unit](https://developer.android.com/training/cars/testing/dhu).
+
+## Atualizar
+
+O APK procura versões novas nas Releases do repositório em que foi gerado. Para isso o repositório precisa ser público.
+
+1. Mude `versionText` em `app/build.gradle.kts`.
+2. Crie e envie a tag: `git tag v0.2.0 && git push origin v0.2.0`.
+3. O GitHub Actions testa, assina e publica. O app avisa em **Ajustes**.
+
+Segredos do repositório (Settings → Secrets → Actions): `GRID_KEYSTORE_BASE64` (o `.jks` em base64), `GRID_STOREPASSWORD`, `GRID_KEYALIAS` e `GRID_KEYPASSWORD`.
+
+**Guarde a chave de assinatura.** O Android só atualiza um app assinado com a mesma chave. Se ela se perder, será preciso desinstalar e instalar de novo, perdendo os dados. A chave nunca vai para o repositório.
+
+## Desenvolver
+
+JDK 17 ou mais novo e Android SDK 36.
+
+```bash
+./gradlew :core:test :app:testSideloadDebugUnitTest
+```
+
+```bash
+./gradlew :app:assembleSideloadRelease -Pgrid.updateRepo=usuario/repositorio
+```
+
+Para assinar no computador, crie `keystore.properties` na raiz com `storeFile`, `storePassword`, `keyAlias` e `keyPassword`.
+
+- `core`: Kotlin puro, sem Android. Protocolo ELM327, fórmulas, cálculos, mapa, percursos e grade. É a parte que serve para o iOS.
+- `app`: telas em Compose, Bluetooth, GPS, câmera e Android Auto. A versão `sideload` se atualiza pelo GitHub, e a `play` vai para a loja.
+
+## Uso responsável
+
+Configure o app com o carro parado. Tempos de volta e arrancada são para pista fechada.
+
+## Licenças de terceiros
+
+- Fonte [Saira](https://github.com/Omnibus-Type/Saira): SIL Open Font License 1.1
+- Ícones [Lucide](https://lucide.dev): ISC
+- Mapa: © colaboradores do [OpenStreetMap](https://www.openstreetmap.org/copyright) (ODbL), esquema [OpenMapTiles](https://openmaptiles.org), servido por [OpenFreeMap](https://openfreemap.org)

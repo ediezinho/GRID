@@ -26,8 +26,11 @@ class AccelTimer(private val onResult: (AccelResult) -> Unit) {
     val running get() = launch != null
     fun elapsed(now: Long): Double? = launch?.let { (now - it) / 1000 }
 
+    @Synchronized
     fun feed(t: Long, v: Double) {
-        if (pv < 0 || t - pt > 1500 || t <= pt) { pt = t; pv = v; if (t - pt > 1500) launch = null; rollStart.clear(); return }
+        if (t <= pt && pv >= 0) return
+        // Buraco nas leituras (Bluetooth caiu): a medida em curso não é confiável.
+        if (pv < 0 || t - pt > 1500) { pt = t; pv = v; launch = null; rollStart.clear(); return }
         if (v < 1) { launch = null; rollStart.clear() }
         else if (pv < 1) {
             // Parado -> andando: a largada real está entre as duas amostras.

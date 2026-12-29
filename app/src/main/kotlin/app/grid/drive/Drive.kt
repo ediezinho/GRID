@@ -52,7 +52,7 @@ class Drive(private val ctx: Context, val store: Store, private val scope: Corou
     val engine = ObdEngine(telemetry, { visible.keys.toSet() }, { if (tripId != null || store.state.value.autoTrip) tripNeeds else emptySet() }, ::now)
     val obd: StateFlow<ObdState> = engine.state
 
-    private val derived = DerivedEngine(telemetry, { store.state.value.profile.car }, { store.state.value.fuelPrice })
+    internal val derived = DerivedEngine(telemetry, { store.state.value.profile.car }, { store.state.value.fuelPrice })
     val gmeter = GMeter()
     private val _fix = MutableStateFlow<Fix?>(null)
     val fix: StateFlow<Fix?> = _fix.asStateFlow()
@@ -61,7 +61,7 @@ class Drive(private val ctx: Context, val store: Store, private val scope: Corou
     val trail = ArrayList<GeoPoint>()
     val trailVersion = MutableStateFlow(0)
 
-    private val _accel = MutableStateFlow<Map<String, AccelMark>>(emptyMap())
+    internal val _accel = MutableStateFlow<Map<String, AccelMark>>(emptyMap())
     val accel: StateFlow<Map<String, AccelMark>> = _accel.asStateFlow()
     val accelElapsed = MutableStateFlow<Double?>(null)
     private val accelTimer = AccelTimer { r ->
@@ -170,7 +170,7 @@ class Drive(private val ctx: Context, val store: Store, private val scope: Corou
         }
     }
 
-    private fun addTrail(f: Fix) {
+    internal fun addTrail(f: Fix) {
         if (f.accuracy > 40) return
         synchronized(trail) {
             if (trail.isNotEmpty() && Geo.distance(trail.last(), f.point) < 6) return
@@ -282,7 +282,7 @@ class Drive(private val ctx: Context, val store: Store, private val scope: Corou
         @Deprecated("exigido em Android antigo") override fun onStatusChanged(p: String?, s: Int, e: Bundle?) {}
     }
 
-    private fun onFix(f: Fix) {
+    internal fun onFix(f: Fix) {
         _fix.value = f
         telemetry.publish(S.GPS_SPEED, f.speed, f.t); telemetry.publish(S.ALTITUDE, f.altitude, f.t)
         telemetry.publish(S.HEADING, f.heading, f.t); telemetry.publish(S.GPS_ACC, f.accuracy, f.t)
@@ -319,7 +319,7 @@ class Drive(private val ctx: Context, val store: Store, private val scope: Corou
         sm.registerListener(motion, s, 33_000)
     }
 
-    private fun publishG(lat: Double, lon: Double, t: Long) {
+    internal fun publishG(lat: Double, lon: Double, t: Long) {
         telemetry.publish(S.G_LAT, lat, t); telemetry.publish(S.G_LON, lon, t); telemetry.publish(S.G_TOTAL, kotlin.math.hypot(lat, lon), t)
     }
 }

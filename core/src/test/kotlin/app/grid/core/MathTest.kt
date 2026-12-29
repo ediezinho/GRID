@@ -40,6 +40,12 @@ class MathTest {
         assertTrue("0-100" !in out && "0-40" in out)
     }
 
+    @Test fun accelTimerDiscardsRunAfterReadingGap() {
+        val out = ArrayList<String>(); val a = AccelTimer { out += it.key }
+        a.feed(1, 0.0); a.feed(301, 5.0); a.feed(601, 12.0); a.feed(5000, 70.0); for (i in 1..20) a.feed(5000L + i * 300, 70.0 + i * 3)
+        assertEquals(emptyList(), out.filter { it.startsWith("0-") })
+    }
+
     @Test fun gMeterIgnoresTilt() {
         for (tilt in listOf(0.0, 25.0, 60.0, 90.0)) {
             val g = GMeter(); val r = Math.toRadians(tilt)
@@ -104,6 +110,14 @@ class MathTest {
             for (i in k.items) for (x in i.x until i.x + i.w) for (y in i.y until i.y + i.h) { assertTrue(cells.add(x to y), "${p.name} $s"); assertTrue(x < 6) }
             if (s == Shape.WIDE) assertEquals(k.rows * 6, cells.size, "${p.name} tem buraco")
             if (s == Shape.WIDE) assertTrue(k.rows <= 6)
+        }
+    }
+
+    @Test fun splitKeepsEveryCardInOrder() {
+        for (p in Defaults.pages()) for (s in Shape.entries) for (rows in 3..8) {
+            val parts = GridPacker.split(p.cards, s, rows)
+            assertEquals(p.cards, parts.flatten())
+            parts.filter { it.size > 1 }.forEach { assertTrue(GridPacker.pack(it, s).rows <= rows) }
         }
     }
 

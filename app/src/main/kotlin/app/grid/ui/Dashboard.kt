@@ -48,18 +48,23 @@ import kotlin.math.roundToInt
  * Painel de páginas. Em modo carro (Android Auto) não há menus nem edição: só ver e trocar de página.
  */
 @Composable
-fun Dashboard(pager: PagerState, onMenu: () -> Unit, onConnect: () -> Unit, car: Boolean = false, hud: Boolean = false) {
+fun Dashboard(pager: PagerState, onMenu: () -> Unit, onConnect: () -> Unit, car: Boolean = false, hud: Boolean = false, onPages: (Int) -> Unit = {}) = BoxWithConstraints(Modifier.fillMaxSize()) {
     val g = LocalGraph.current; val c = LocalColors.current
     val state by g.store.state.collectAsState()
     var edit by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf<Pair<String, String>?>(null) }
     var adding by remember { mutableStateOf<String?>(null) }
     var pageMenu by remember { mutableStateOf(false) }
-    val pages = state.pages
+    val shape = if (car) carShape(maxWidth, maxHeight) else null
+    val pages = if (shape == null) state.pages else remember(state.pages, shape, maxWidth, maxHeight) {
+        val rows = if (shape == Shape.WIDE || shape == Shape.DUO) 6 else max(3, (maxHeight / (maxWidth / 6 * 0.8f)).toInt())
+        state.pages.flatMap { p -> GridPacker.split(p.cards, shape, rows).mapIndexed { i, l -> p.copy(id = "${p.id}#$i", cards = l) } }
+    }
+    SideEffect { onPages(pages.size) }
     Column(Modifier.fillMaxSize().background(c.bg).then(if (hud) Modifier.graphicsLayer { scaleX = -1f } else Modifier)) {
         if (!car) Header(pages.getOrNull(pager.currentPage)?.name ?: "", edit, onMenu, onConnect, { edit = !edit }, { pageMenu = true })
         HorizontalPager(pager, Modifier.weight(1f), key = { pages.getOrNull(it)?.id ?: it }, beyondViewportPageCount = 0, userScrollEnabled = !edit) { i ->
-            pages.getOrNull(i)?.let { p -> Page(p, edit, if (car) null else { cardId -> menu = p.id to cardId }, { adding = p.id }) }
+            pages.getOrNull(i)?.let { p -> Page(p, edit, shape, if (car) null else { cardId -> menu = p.id to cardId }, { adding = p.id }) }
         }
         if (pages.size > 1) Row(Modifier.fillMaxWidth().padding(bottom = 6.dp, top = 1.dp), Arrangement.Center) {
             pages.indices.forEach { i ->
@@ -71,6 +76,13 @@ fun Dashboard(pager: PagerState, onMenu: () -> Unit, onConnect: () -> Unit, car:
     menu?.let { (p, id) -> pages.firstOrNull { it.id == p }?.cards?.firstOrNull { it.id == id }?.let { CardEditor(p, it) { menu = null } } ?: run { menu = null } }
     adding?.let { p -> AddCard({ adding = null }) { g.store.addCard(p, it); adding = null } }
     if (pageMenu) PageEditor(pager) { pageMenu = false }
+}
+
+/** Formatos do Android Auto: tela cheia, meia tela e coluna. */
+private fun carShape(w: Dp, h: Dp): Shape = when {
+    w >= 420.dp && w > h * 1.3f -> Shape.WIDE
+    w >= 420.dp -> Shape.DUO
+    else -> Shape.SLIM
 }
 
 @Composable
@@ -122,20 +134,21 @@ private fun Clock() {
 }
 
 @Composable
-private fun Page(p: DashPage, edit: Boolean, onCard: ((String) -> Unit)?, onAdd: () -> Unit) {
+private fun Page(p: DashPage, edit: Boolean, forced: Shape?, onCard: ((String) -> Unit)?, onAdd: () -> Unit) {
     val g = LocalGraph.current; val c = LocalColors.current; val d = LocalDensity.current
     BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)).padding(5.dp)) {
         if (p.cards.isEmpty()) {
             Empty(Ico.EDIT, "Página vazia", "Escolha o que quer ver aqui") { Action("Adicionar card", onAdd, icon = Ico.PLUS) }
             return@BoxWithConstraints
         }
-        val shape = GridPacker.shapeOf(maxWidth.value, maxHeight.value)
+        val shape = forced ?: GridPacker.shapeOf(maxWidth.value, maxHeight.value)
         val packed = remember(p.cards, shape) { GridPacker.pack(p.cards, shape) }
         val cw = maxWidth / 6
         // Tela larga: tudo cabe sem rolar, até 6 linhas. Em pé: altura natural e rolagem.
         val rh = when {
+            forced != null -> maxHeight / packed.rows
             shape == Shape.WIDE -> maxHeight / packed.rows.coerceIn(1, 6)
-            else -> max(cw.value * (if (shape == Shape.SLIM) 0.95f else 0.86f), 44f).dp.let { n -> if (n * packed.rows < maxHeight) maxHeight / packed.rows else n }.coerceAtMost(cw * 1.5f)
+            else -> max(cw.value * (if (shape == Shape.SLIM) 0.95f else 0.86f), 44f).dp.let { n -> if (n * packed.rows < maxHeight) maxHeight / packed.rows else n }.coerceAtMost(cw * 1.25f)
         }
         var drag by remember { mutableStateOf<String?>(null) }; var off by remember { mutableStateOf(Offset.Zero) }
         val scroll = rememberScrollState()

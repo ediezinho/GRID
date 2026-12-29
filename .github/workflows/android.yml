@@ -1,0 +1,56 @@
+name: Android
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  testes:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '21' }
+      - uses: gradle/actions/setup-gradle@v4
+      - run: ./gradlew :core:test :app:testSideloadDebugUnitTest :app:lintSideloadRelease --console=plain
+
+  # Uma tag vX.Y.Z publica o APK assinado nas Releases, de onde o app se atualiza.
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: testes
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '21' }
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Conferir a versão
+        run: |
+          v=$(sed -n 's/^val versionText = "\(.*\)"$/\1/p' app/build.gradle.kts)
+          test "v$v" = "$GITHUB_REF_NAME" || { echo "A tag é $GITHUB_REF_NAME, mas versionText é $v"; exit 1; }
+      - name: Gerar APK e pacote da Play
+        env:
+          KEYSTORE_BASE64: ${{ secrets.GRID_KEYSTORE_BASE64 }}
+          GRID_STOREPASSWORD: ${{ secrets.GRID_STOREPASSWORD }}
+          GRID_KEYALIAS: ${{ secrets.GRID_KEYALIAS }}
+          GRID_KEYPASSWORD: ${{ secrets.GRID_KEYPASSWORD }}
+          GRID_STOREFILE: ${{ runner.temp }}/grid.jks
+        run: |
+          test -n "$KEYSTORE_BASE64" || { echo "Faltam os segredos de assinatura"; exit 1; }
+          echo "$KEYSTORE_BASE64" | base64 -d > "$GRID_STOREFILE"
+          ./gradlew :app:assembleSideloadRelease :app:bundlePlayRelease -Pgrid.updateRepo="$GITHUB_REPOSITORY" --console=plain
+          mkdir -p out
+          cp app/build/outputs/apk/sideload/release/app-sideload-release.apk "out/GRID-${GITHUB_REF_NAME#v}.apk"
+          cp app/build/outputs/bundle/playRelease/app-play-release.aab "out/GRID-${GITHUB_REF_NAME#v}-play.aab"
+          rm -f "$GRID_STOREFILE"
+      - name: Publicar
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" out/* --title "GRID ${GITHUB_REF_NAME#v}" --generate-notes
