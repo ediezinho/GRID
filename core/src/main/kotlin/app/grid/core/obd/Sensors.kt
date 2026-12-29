@@ -151,14 +151,21 @@ object Sensors {
 
     fun setCustom(list: List<CustomPid>) { custom = list.mapNotNull { it.toDef() }.associateBy { it.id } }
 
-    /** Expande os sensores visíveis nos comandos que precisam ir ao adaptador. */
-    fun commandsFor(ids: Set<String>): Set<SensorDef> = buildSet {
-        fun visit(id: String) {
+    /**
+     * Traduz o que está na tela em comandos com o intervalo de cada um. O que é visível lê no ritmo próprio;
+     * dependências de cálculo e gravação de trajeto vão mais devagar, para não roubar banda do ponteiro.
+     */
+    fun plan(visible: Set<String>, background: Set<String> = emptySet()): Map<SensorDef, Long> {
+        val out = HashMap<SensorDef, Long>()
+        fun visit(id: String, floor: Long) {
             val d = get(id) ?: return
-            if (d.command != null) add(d)
-            d.needs.forEach(::visit)
+            if (d.command != null) out[d] = minOf(out[d] ?: Long.MAX_VALUE, maxOf(d.intervalMs, floor))
+            val f = if (d.needs.size > 2) maxOf(floor, 350) else floor
+            d.needs.forEach { visit(it, f) }
         }
-        ids.forEach(::visit)
+        visible.forEach { visit(it, 0) }
+        background.forEach { visit(it, 1000) }
+        return out
     }
 }
 

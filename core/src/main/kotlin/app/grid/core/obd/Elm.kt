@@ -65,9 +65,9 @@ sealed interface ObdState {
 class PollScheduler(private val fastMs: Long = 60) {
     private val last = HashMap<String, Long>()
 
-    fun next(wanted: Collection<SensorDef>, now: Long): SensorDef? = wanted
-        .map { d ->
-            val every = maxOf(d.intervalMs, fastMs)
+    fun next(wanted: Map<SensorDef, Long>, now: Long): SensorDef? = wanted
+        .map { (d, interval) ->
+            val every = maxOf(interval, fastMs)
             d to (now - (last[d.id] ?: (now - every * 50))).toDouble() / every
         }
         .filter { (_, overdue) -> overdue >= 1.0 }
@@ -85,6 +85,7 @@ class PollScheduler(private val fastMs: Long = 60) {
 class ObdEngine(
     private val telemetry: Telemetry,
     private val wanted: () -> Set<String>,
+    private val background: () -> Set<String> = { emptySet() },
     private val now: () -> Long,
 ) {
     private val _state = MutableStateFlow<ObdState>(ObdState.Idle)
@@ -182,7 +183,7 @@ class ObdEngine(
         var count = 0
         var windowStart = now()
         while (true) {
-            val list = Sensors.commandsFor(wanted()).filter { d ->
+            val list = Sensors.plan(wanted(), background()).filterKeys { d ->
                 (d.pid == null || d.pid in supported) && (misses[d.id] ?: 0) < 4
             }
             val t = now()

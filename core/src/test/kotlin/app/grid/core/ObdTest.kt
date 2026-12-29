@@ -56,7 +56,7 @@ class ObdTest {
     @Test fun sessionReadsOnlyWhatIsVisible() = runTest {
         val tel = Telemetry()
         val clock = { testScheduler.currentTime + 1 }
-        val e = ObdEngine(tel, { setOf(S.RPM, S.COOLANT) }, clock)
+        val e = ObdEngine(tel, { setOf(S.RPM, S.COOLANT) }, now = clock)
         var proto = ""
         val job = launch { e.run(ElmSimulator(SimCar(loop), now = clock), null) { proto = it } }
         advanceTimeBy(20_000)
@@ -72,7 +72,7 @@ class ObdTest {
     @Test fun survivesDumbCloneAndIgnitionCycle() = runTest {
         val tel = Telemetry(); val clock = { testScheduler.currentTime + 1 }
         val sim = ElmSimulator(SimCar(loop), dumbClone = true, now = clock).apply { ignition = false }
-        val e = ObdEngine(tel, { setOf(S.RPM) }, clock)
+        val e = ObdEngine(tel, { setOf(S.RPM) }, now = clock)
         val job = launch { e.run(sim, "3") {} }
         advanceTimeBy(5000)
         assertIs<ObdState.WaitingEcu>(e.state.value)
@@ -91,12 +91,12 @@ class ObdTest {
             override val label = "x"; override val incoming = Channel<ByteArray>()
             override suspend fun open() {}; override suspend fun write(data: ByteArray) {}; override fun close() {}
         }
-        assertFailsWith<ElmException> { ObdEngine(Telemetry(), { emptySet() }, { 0 }).run(dead, null) {} }
+        assertFailsWith<ElmException> { ObdEngine(Telemetry(), { emptySet() }, now = { 0 }).run(dead, null) {} }
     }
 
     @Test fun diagnosticsEndToEnd() = runTest {
         val tel = Telemetry(); val clock = { testScheduler.currentTime + 1 }
-        val e = ObdEngine(tel, { setOf(S.RPM) }, clock)
+        val e = ObdEngine(tel, { setOf(S.RPM) }, now = clock)
         val job = launch { e.run(ElmSimulator(SimCar(loop), now = clock), null) {} }
         advanceTimeBy(5000)
         val sup = (e.state.value as ObdState.Online).supported

@@ -1,0 +1,167 @@
+package app.grid.data
+
+import android.content.Context
+import android.util.Log
+import app.grid.core.dash.Defaults
+import app.grid.core.model.*
+import app.grid.core.obd.Sensors
+import app.grid.core.race.Route
+import app.grid.core.race.Run
+import app.grid.core.telemetry.AccelResult
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.launch
+import kotlinx.serialization.json.Json
+import java.io.File
+import java.util.UUID
+
+val GridJson = Json { ignoreUnknownKeys = true; encodeDefaults = true; coerceInputValues = true }
+
+fun newId(): String = UUID.randomUUID().toString().take(12)
+
+/** Escrita atômica: grava em arquivo temporário e troca. Desligar a chave no meio não corrompe nada. */
+fun File.writeAtomic(text: String) {
+    parentFile?.mkdirs()
+    val tmp = File(parentFile, "$name.tmp")
+    tmp.outputStream().use { it.write(text.encodeToByteArray()); it.fd.sync() }
+    if (!tmp.renameTo(this)) { delete(); tmp.renameTo(this) }
+}
+
+@OptIn(FlowPreview::class)
+class Store(context: Context, private val scope: CoroutineScope) {
+    private val dir = context.filesDir
+    private val stateFile = File(dir, "state.json")
+    private val routesDir = File(dir, "routes").apply { mkdirs() }
+    private val runsDir = File(dir, "runs").apply { mkdirs() }
+    val tripsDir = File(dir, "trips").apply { mkdirs() }
+
+    private val _state = MutableStateFlow(load())
+    val state: StateFlow<AppState> = _state.asStateFlow()
+
+    val routes = MutableStateFlow<List<Route>>(emptyList())
+    val runs = MutableStateFlow<List<Run>>(emptyList())
+    val trips = MutableStateFlow<List<TripMeta>>(emptyList())
+
+    init {
+        Sensors.setCustom(_state.value.customPids)
+        scope.launch(Dispatchers.IO) {
+            routes.value = readAll<Route>(routesDir).sortedByDescending { it.createdAt }
+            runs.value = readAll<Run>(runsDir).sortedBy { it.timeMs }
+            recoverTrips()
+            trips.value = readAll<TripMeta>(tripsDir).sortedByDescending { it.startedAt }
+        }
+        scope.launch(Dispatchers.IO) { state.drop(1).debounce(400).collect { save(it) } }
+    }
+
+    private fun load(): AppState {
+        val s = runCatching { GridJson.decodeFromString<AppState>(stateFile.readText()) }
+            .onFailure { if (stateFile.exists()) { Log.e("GRID", "estado ilegível, guardado como .bad", it); stateFile.copyTo(File(dir, "state.bad.json"), true) } }
+            .getOrNull() ?: AppState()
+        return s.copy(
+            profile = if (s.profile.id.isEmpty()) s.profile.copy(id = newId()) else s.profile,
+            pages = s.pages.ifEmpty { Defaults.pages() },
+            presets = s.presets.ifEmpty { Defaults.presets() },
+        )
+    }
+
+    private fun save(s: AppState) = runCatching { stateFile.writeAtomic(GridJson.encodeToString(s)) }.onFailure { Log.e("GRID", "falha ao salvar", it) }
+    fun flush() { save(_state.value) }
+
+    fun update(f: (AppState) -> AppState) {
+        _state.update(f)
+        Sensors.setCustom(_state.value.customPids)
+    }
+
+    private inline fun <reified T> readAll(d: File): List<T> = d.listFiles { f -> f.name.endsWith(".json") }.orEmpty()
+        .mapNotNull { f -> runCatching { GridJson.decodeFromString<T>(f.readText()) }.onFailure { Log.w("GRID", "ignorado ${f.name}", it) }.getOrNull() }
+
+    // ---- cards ----
+    fun updateCard(pageId: String, cardId: String, f: (CardSpec) -> CardSpec) = editPage(pageId) { p -> p.copy(cards = p.cards.map { if (it.id == cardId) f(it) else it }) }
+    fun removeCard(pageId: String, cardId: String) = editPage(pageId) { p -> p.copy(cards = p.cards.filterNot { it.id == cardId }) }
+    fun addCard(pageId: String, card: CardSpec) = editPage(pageId) { it.copy(cards = it.cards + card) }
+    fun swapCards(pageId: String, a: String, b: String) = editPage(pageId) { p ->
+        val l = p.cards.toMutableList(); val i = l.indexOfFirst { it.id == a }; val j = l.indexOfFirst { it.id == b }
+        if (i >= 0 && j >= 0) { val x = l[i]; l[i] = l[j]; l[j] = x }
+        p.copy(cards = l)
+    }
+    fun moveCard(from: String, to: String, cardId: String) = update { s ->
+        val c = s.pages.firstOrNull { it.id == from }?.cards?.firstOrNull { it.id == cardId } ?: return@update s
+        s.copy(pages = s.pages.map { p -> when (p.id) { from -> p.copy(cards = p.cards - c); to -> p.copy(cards = p.cards + c); else -> p } })
+    }
+    fun editPage(id: String, f: (DashPage) -> DashPage) = update { s -> s.copy(pages = s.pages.map { if (it.id == id) f(it) else it }) }
+
+    fun applyPreset(p: Preset) = update { it.copy(accent = p.accent, theme = p.theme, pages = p.pages) }
+    fun savePreset(name: String) = update { it.copy(presets = it.presets + Preset(newId(), name, it.accent, it.theme, it.pages)) }
+
+    // ---- recordes ----
+    /** Devolve true se foi recorde. */
+    fun recordAccel(r: AccelResult): Boolean {
+        val old = _state.value.profile.best[r.key]
+        if (old != null && old.seconds <= r.seconds) return false
+        update { it.copy(profile = it.profile.copy(best = it.profile.best + (r.key to r))) }
+        return true
+    }
+    fun recordTop(v: Double) { if (v > _state.value.profile.topSpeed + 0.5) update { it.copy(profile = it.profile.copy(topSpeed = v)) } }
+
+    // ---- percursos ----
+    fun saveRoute(r: Route) { routes.update { l -> (listOf(r) + l.filterNot { it.id == r.id }) }; io { File(routesDir, "${safe(r.id)}.json").writeAtomic(GridJson.encodeToString(r)) } }
+    fun deleteRoute(id: String) {
+        routes.update { l -> l.filterNot { it.id == id } }
+        val gone = runs.value.filter { it.routeId == id }
+        runs.update { it - gone.toSet() }
+        io { File(routesDir, "${safe(id)}.json").delete(); gone.forEach { File(runsDir, "${safe(it.id)}.json").delete() } }
+    }
+    fun saveRun(r: Run) { runs.update { l -> (l.filterNot { it.id == r.id } + r).sortedBy { it.timeMs } }; io { File(runsDir, "${safe(r.id)}.json").writeAtomic(GridJson.encodeToString(r)) } }
+
+    // ---- trajetos ----
+    fun tripFile(id: String) = File(tripsDir, "${safe(id)}.csv")
+    fun tripPoints(id: String): List<TripPoint> = runCatching { tripFile(id).useLines { l -> l.mapNotNull(TripPoint::decode).toList() } }.getOrDefault(emptyList())
+    fun saveTrip(m: TripMeta) { File(tripsDir, "${safe(m.id)}.json").writeAtomic(GridJson.encodeToString(m)); trips.update { l -> (listOf(m) + l.filterNot { it.id == m.id }).sortedByDescending { it.startedAt } } }
+    fun deleteTrip(id: String) { trips.update { l -> l.filterNot { it.id == id } }; io { tripFile(id).delete(); File(tripsDir, "${safe(id)}.json").delete() } }
+
+    /** Trajeto sem resumo = o aparelho desligou no meio. Reconstrói a partir das amostras. */
+    private fun recoverTrips() {
+        tripsDir.listFiles { f -> f.name.endsWith(".csv") }.orEmpty().forEach { f ->
+            val id = f.name.removeSuffix(".csv")
+            if (File(tripsDir, "$id.json").exists()) return@forEach
+            val start = id.removePrefix("demo").toLongOrNull()
+            val p = tripPoints(id)
+            if (start == null || p.size < 20) { f.delete(); return@forEach }
+            var km = 0.0; var lit = 0.0
+            for (i in 1 until p.size) {
+                val h = (p[i].t - p[i - 1].t).coerceIn(0, 5000) / 3_600_000.0; val v = (p[i].speed ?: 0f).toDouble()
+                km += v * h
+                val k = p[i].kml; if (k != null && k > 0.5f) lit += v * h / k
+            }
+            val h = p.last().t / 3_600_000.0
+            runCatching {
+                File(tripsDir, "$id.json").writeAtomic(GridJson.encodeToString(TripMeta(id, start, start + p.last().t, km, lit,
+                    lit * _state.value.fuelPrice, p.maxOf { it.speed ?: 0f }.toDouble(), if (h > 0) km / h else 0.0, demo = id.startsWith("demo"))))
+            }
+        }
+    }
+
+    private fun safe(id: String) = id.filter { it.isLetterOrDigit() || it == '-' || it == '_' }.take(64).ifEmpty { "x" }
+    private fun io(f: () -> Unit) { scope.launch(Dispatchers.IO) { runCatching(f).onFailure { Log.e("GRID", "disco", it) } } }
+
+    // ---- compartilhar ----
+    fun exportProfile() = GridJson.encodeToString(ShareFile(from = _state.value.profile))
+    fun exportRoute(r: Route) = GridJson.encodeToString(ShareFile(from = _state.value.profile, route = r, runs = runs.value.filter { it.routeId == r.id }.take(20)))
+
+    /** Importa um .grid. O conteúdo vem de fora: valida tamanho e formato antes de guardar. */
+    fun import(text: String): String {
+        require(text.length < 8_000_000) { "Arquivo grande demais" }
+        val f = runCatching { GridJson.decodeFromString<ShareFile>(text) }.getOrElse { throw IllegalArgumentException("Este arquivo não é do GRID") }
+        val name = f.from.name.ifBlank { "Piloto" }.take(40)
+        if (f.from.id != _state.value.profile.id) update { s ->
+            s.copy(friends = s.friends.filterNot { it.profile.id == f.from.id } + Friend(f.from.copy(name = name), System.currentTimeMillis()))
+        }
+        val r = f.route ?: return "$name agora está nos seus amigos"
+        require(r.points.size in 2..20_000 && r.points.all { it.lat in -90.0..90.0 && it.lon in -180.0..180.0 }) { "Percurso inválido" }
+        saveRoute(r.copy(name = r.name.take(60)))
+        f.runs.filter { it.routeId == r.id && it.dist.size == it.time.size && it.dist.size == it.speed.size && it.dist.size > 1 && it.timeMs > 0 }.take(50).forEach(::saveRun)
+        return "Percurso \"${r.name.take(60)}\" de $name importado"
+    }
+}

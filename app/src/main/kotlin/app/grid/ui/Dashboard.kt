@@ -1,0 +1,196 @@
+package app.grid.ui
+
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.BatteryManager
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerState
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.*
+import androidx.compose.ui.zIndex
+import app.grid.core.dash.GridPacker
+import app.grid.core.dash.Placed
+import app.grid.core.dash.Shape
+import app.grid.core.model.*
+import app.grid.core.obd.ObdState
+import app.grid.data.newId
+import kotlinx.coroutines.delay
+import kotlin.math.max
+import kotlin.math.roundToInt
+
+/**
+ * Painel de páginas. Em modo carro (Android Auto) não há menus nem edição: só ver e trocar de página.
+ */
+@Composable
+fun Dashboard(pager: PagerState, onMenu: () -> Unit, onConnect: () -> Unit, car: Boolean = false, hud: Boolean = false) {
+    val g = LocalGraph.current; val c = LocalColors.current
+    val state by g.store.state.collectAsState()
+    var edit by remember { mutableStateOf(false) }
+    var menu by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var adding by remember { mutableStateOf<String?>(null) }
+    var pageMenu by remember { mutableStateOf(false) }
+    val pages = state.pages
+    Column(Modifier.fillMaxSize().background(c.bg).then(if (hud) Modifier.graphicsLayer { scaleX = -1f } else Modifier)) {
+        if (!car) Header(pages.getOrNull(pager.currentPage)?.name ?: "", edit, onMenu, onConnect, { edit = !edit }, { pageMenu = true })
+        HorizontalPager(pager, Modifier.weight(1f), key = { pages.getOrNull(it)?.id ?: it }, beyondViewportPageCount = 0, userScrollEnabled = !edit) { i ->
+            pages.getOrNull(i)?.let { p -> Page(p, edit, if (car) null else { cardId -> menu = p.id to cardId }, { adding = p.id }) }
+        }
+        if (pages.size > 1) Row(Modifier.fillMaxWidth().padding(bottom = 6.dp, top = 1.dp), Arrangement.Center) {
+            pages.indices.forEach { i ->
+                val w by animateDpAsState(if (i == pager.currentPage) 22.dp else 7.dp, label = "dot")
+                Box(Modifier.padding(horizontal = 3.dp).size(w, 5.dp).clip(CircleShape).background(if (i == pager.currentPage) c.accent else c.dim.copy(alpha = 0.45f)))
+            }
+        }
+    }
+    menu?.let { (p, id) -> pages.firstOrNull { it.id == p }?.cards?.firstOrNull { it.id == id }?.let { CardEditor(p, it) { menu = null } } ?: run { menu = null } }
+    adding?.let { p -> AddCard({ adding = null }) { g.store.addCard(p, it); adding = null } }
+    if (pageMenu) PageEditor(pager) { pageMenu = false }
+}
+
+@Composable
+private fun Header(page: String, edit: Boolean, onMenu: () -> Unit, onConnect: () -> Unit, onEdit: () -> Unit, onPages: () -> Unit) {
+    val c = LocalColors.current; val g = LocalGraph.current
+    val obd by g.drive.obd.collectAsState(); val trip by g.drive.tripFlow.collectAsState()
+    BoxWithConstraints(Modifier.fillMaxWidth().background(if (c.dark) c.card else c.bg).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
+        val wide = maxWidth > 560.dp
+        Row(Modifier.fillMaxWidth().height(50.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Tap(Ico.MENU, "Menu", onMenu)
+            if (wide && edit) Dim("Arraste para trocar, puxe o canto para mudar o tamanho")
+            else if (wide) Text(page, Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onPages).padding(8.dp), color = c.dim, fontSize = 14.sp, maxLines = 1)
+            Spacer(Modifier.weight(1f))
+            if (trip != null && wide) { Box(Modifier.size(8.dp).clip(CircleShape).background(c.warn)); Dim(" Trajeto  ") }
+            Link(obd, onConnect)
+            if (wide) Clock()
+            if (edit && !wide) Tap(Ico.LIST, "Páginas", onPages)
+            Tap(if (edit) Ico.CHECK else Ico.EDIT, if (edit) "Concluir edição" else "Editar painel", onEdit, tint = if (edit) c.accentText else c.text)
+        }
+        if (!(wide && edit && maxWidth < 900.dp)) Box(Modifier.align(if (wide) Alignment.Center else Alignment.CenterStart).padding(start = if (wide) 0.dp else 58.dp)) { Logo(if (wide) 24.dp else 20.dp) }
+    }
+}
+
+@Composable
+private fun Link(s: ObdState, onClick: () -> Unit) {
+    val c = LocalColors.current; val g = LocalGraph.current
+    val busy = s is ObdState.Connecting
+    val a = if (busy) rememberInfiniteTransition(label = "link").animateFloat(0.3f, 1f, infiniteRepeatable(tween(600), RepeatMode.Reverse), label = "link").value else 1f
+    val col = when (s) { is ObdState.Online -> c.accentText; is ObdState.Failed -> c.warn; is ObdState.WaitingEcu -> androidx.compose.ui.graphics.Color(0xFFE59500); else -> c.dim }
+    Row(Modifier.clip(RoundedCornerShape(10.dp)).clickable(onClickLabel = "Conexão", onClick = onClick).heightIn(min = 44.dp).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(Ico.BLUETOOTH, 18.dp, col.copy(alpha = a), "Conexão OBD")
+        val t = when (s) { is ObdState.Online -> if (g.drive.demo) "Demo" else "ECU"; is ObdState.WaitingEcu -> "Ligue a chave"; is ObdState.Failed, ObdState.Idle -> "Conectar"; is ObdState.Connecting -> "" }
+        if (t.isNotEmpty()) Text(t, Modifier.padding(start = 5.dp), color = col, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+    }
+}
+
+@Composable
+private fun Clock() {
+    val ctx = LocalContext.current
+    var t by remember { mutableStateOf("") }; var b by remember { mutableIntStateOf(-1) }
+    LaunchedEffect(Unit) { while (true) { t = java.text.SimpleDateFormat("HH:mm", Br).format(java.util.Date()); delay(5000) } }
+    DisposableEffect(ctx) {
+        val r = object : BroadcastReceiver() { override fun onReceive(x: Context, i: Intent) { read(i) }
+            fun read(i: Intent) { b = if (!i.getBooleanExtra(BatteryManager.EXTRA_PRESENT, true)) -1 else i.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) * 100 / i.getIntExtra(BatteryManager.EXTRA_SCALE, 100).coerceAtLeast(1) } }
+        runCatching { ctx.registerReceiver(r, IntentFilter(Intent.ACTION_BATTERY_CHANGED))?.let { r.read(it) } }
+        onDispose { runCatching { ctx.unregisterReceiver(r) } }
+    }
+    Text(if (b >= 0) "$t  |  $b%" else t, Modifier.padding(horizontal = 6.dp), fontSize = 14.sp, maxLines = 1)
+}
+
+@Composable
+private fun Page(p: DashPage, edit: Boolean, onCard: ((String) -> Unit)?, onAdd: () -> Unit) {
+    val g = LocalGraph.current; val c = LocalColors.current; val d = LocalDensity.current
+    BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)).padding(5.dp)) {
+        if (p.cards.isEmpty()) {
+            Empty(Ico.EDIT, "Página vazia", "Escolha o que quer ver aqui") { Action("Adicionar card", onAdd, icon = Ico.PLUS) }
+            return@BoxWithConstraints
+        }
+        val shape = GridPacker.shapeOf(maxWidth.value, maxHeight.value)
+        val packed = remember(p.cards, shape) { GridPacker.pack(p.cards, shape) }
+        val cw = maxWidth / 6
+        // Tela larga: tudo cabe sem rolar, até 6 linhas. Em pé: altura natural e rolagem.
+        val rh = when {
+            shape == Shape.WIDE -> maxHeight / packed.rows.coerceIn(1, 6)
+            else -> max(cw.value * (if (shape == Shape.SLIM) 0.95f else 0.86f), 44f).dp.let { n -> if (n * packed.rows < maxHeight) maxHeight / packed.rows else n }.coerceAtMost(cw * 1.5f)
+        }
+        var drag by remember { mutableStateOf<String?>(null) }; var off by remember { mutableStateOf(Offset.Zero) }
+        val scroll = rememberScrollState()
+        Column(Modifier.fillMaxSize().then(if (rh * packed.rows > maxHeight + 1.dp || edit) Modifier.verticalScroll(scroll) else Modifier)) {
+            Box(Modifier.fillMaxWidth().height(rh * packed.rows)) {
+                packed.items.forEach { it0 ->
+                    key(it0.card.id) {
+                        val it by rememberUpdatedState(it0)
+                        val x by animateDpAsState(cw * it.x, spring(stiffness = 500f), label = "x"); val y by animateDpAsState(rh * it.y, spring(stiffness = 500f), label = "y")
+                        val w by animateDpAsState(cw * it.w, spring(stiffness = 500f), label = "w"); val h by animateDpAsState(rh * it.h, spring(stiffness = 500f), label = "h")
+                        val mine = drag == it.card.id
+                        Box(Modifier.offset { IntOffset(x.roundToPx(), y.roundToPx()) }.size(w, h).zIndex(if (mine) 2f else 0f)
+                            .graphicsLayer { if (mine) { translationX = off.x; translationY = off.y; scaleX = 1.04f; scaleY = 1.04f; alpha = 0.9f } }.padding(4.dp)
+                            .then(if (onCard != null && !edit) Modifier.pointerInput(it.card.id) { detectTapGestures(onLongPress = { _ -> onCard(it.card.id) }) } else Modifier)) {
+                            CardBody(it.card, if (onCard != null && !edit) ({ onCard(it.card.id) }) else null, Modifier.fillMaxSize())
+                            if (edit) EditOverlay(p.id, it, packed.items, cw, rh, shape, { drag = it; if (it == null) off = Offset.Zero }, { o -> off += o }, { off }, onCard)
+                        }
+                    }
+                }
+            }
+            if (edit) Row(Modifier.fillMaxWidth().padding(10.dp), Arrangement.Center) { Action("Adicionar card", onAdd, icon = Ico.PLUS) }
+        }
+    }
+}
+
+@Composable
+private fun EditOverlay(page: String, me: Placed, all: List<Placed>, cw: Dp, rh: Dp, shape: Shape, setDrag: (String?) -> Unit, move: (Offset) -> Unit, offset: () -> Offset, onCard: ((String) -> Unit)?) {
+    val g = LocalGraph.current; val c = LocalColors.current; val d = LocalDensity.current
+    val cur by rememberUpdatedState(me); val list by rememberUpdatedState(all); val w by rememberUpdatedState(cw); val h by rememberUpdatedState(rh)
+    Box(Modifier.fillMaxSize().clip(RoundedCornerShape(14.dp)).background(c.bg.copy(alpha = 0.45f)).border(2.dp, c.accent, RoundedCornerShape(14.dp))
+        .pointerInput(me.card.id) {
+            detectDragGestures({ setDrag(cur.card.id) }, {
+                val o = offset(); val px = with(d) { w.toPx() }; val py = with(d) { h.toPx() }
+                val cx = (cur.x + cur.w / 2f) * px + o.x; val cy = (cur.y + cur.h / 2f) * py + o.y
+                list.firstOrNull { it.card.id != cur.card.id && cx in it.x * px..(it.x + it.w) * px && cy in it.y * py..(it.y + it.h) * py }?.let { g.store.swapCards(page, cur.card.id, it.card.id) }
+                setDrag(null)
+            }, { setDrag(null) }) { ch, a -> ch.consume(); move(a) }
+        }) {
+        Row(Modifier.align(Alignment.Center)) {
+            Tap(Ico.SETTINGS, "Configurar", { onCard?.invoke(me.card.id) }, tint = c.text)
+            Tap(Ico.TRASH, "Remover", { g.store.removeCard(page, me.card.id) }, tint = c.warn)
+        }
+        if (shape == Shape.WIDE) {
+            var acc by remember { mutableStateOf(Offset.Zero) }
+            Box(Modifier.align(Alignment.BottomEnd).size(48.dp).pointerInput(me.card.id) {
+                detectDragGestures({ acc = Offset.Zero }) { ch, a ->
+                    ch.consume(); acc += a
+                    val px = with(d) { w.toPx() }; val py = with(d) { h.toPx() }
+                    val dx = (acc.x / px).roundToInt(); val dy = (acc.y / py).roundToInt()
+                    if (dx != 0 || dy != 0) {
+                        acc = Offset(acc.x - dx * px, acc.y - dy * py)
+                        g.store.updateCard(page, cur.card.id) { it.copy(w = (it.w + dx).coerceIn(1, 6), h = (it.h + dy).coerceIn(1, 6)) }
+                    }
+                }
+            }, Alignment.Center) { Icon(Ico.RESIZE, 24.dp, c.accentText, "Mudar tamanho") }
+        }
+    }
+}
