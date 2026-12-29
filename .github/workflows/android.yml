@@ -35,7 +35,15 @@ jobs:
         run: |
           v=$(sed -n 's/^val versionText = "\(.*\)"$/\1/p' app/build.gradle.kts)
           test "v$v" = "$GITHUB_REF_NAME" || { echo "A tag é $GITHUB_REF_NAME, mas versionText é $v"; exit 1; }
+      - name: Ver se a chave de assinatura está nos segredos
+        id: chave
+        env:
+          KEYSTORE_BASE64: ${{ secrets.GRID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then echo "tem=sim" >> "$GITHUB_OUTPUT"
+          else echo "::warning::Sem os segredos de assinatura (veja o README). Nada foi publicado."; fi
       - name: Gerar APK e pacote da Play
+        if: steps.chave.outputs.tem == 'sim'
         env:
           KEYSTORE_BASE64: ${{ secrets.GRID_KEYSTORE_BASE64 }}
           GRID_STOREPASSWORD: ${{ secrets.GRID_STOREPASSWORD }}
@@ -43,7 +51,6 @@ jobs:
           GRID_KEYPASSWORD: ${{ secrets.GRID_KEYPASSWORD }}
           GRID_STOREFILE: ${{ runner.temp }}/grid.jks
         run: |
-          test -n "$KEYSTORE_BASE64" || { echo "Faltam os segredos de assinatura"; exit 1; }
           echo "$KEYSTORE_BASE64" | base64 -d > "$GRID_STOREFILE"
           ./gradlew :app:assembleSideloadRelease :app:bundlePlayRelease -Pgrid.updateRepo="$GITHUB_REPOSITORY" --console=plain
           mkdir -p out
@@ -51,6 +58,14 @@ jobs:
           cp app/build/outputs/bundle/playRelease/app-play-release.aab "out/GRID-${GITHUB_REF_NAME#v}-play.aab"
           rm -f "$GRID_STOREFILE"
       - name: Publicar
+        if: steps.chave.outputs.tem == 'sim'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" out/* --title "GRID ${GITHUB_REF_NAME#v}" --generate-notes
+        run: |
+          if ! gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+            gh release create "$GITHUB_REF_NAME" out/* --title "GRID ${GITHUB_REF_NAME#v}" --generate-notes
+          elif gh release view "$GITHUB_REF_NAME" --json assets --jq '.assets[].name' | grep -q '\.apk$'; then
+            echo "A versão $GITHUB_REF_NAME já tem APK"
+          else
+            gh release upload "$GITHUB_REF_NAME" out/*
+          fi

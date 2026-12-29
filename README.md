@@ -14,6 +14,8 @@ Painel OBD2 para Android, multimídia do carro e Android Auto. Lê o carro por u
 
 ## Instalar
 
+Baixe o APK mais novo em [Releases](https://github.com/ediezinho/GRID/releases/latest).
+
 **Celular ou multimídia:** copie o APK, abra e permita a instalação de fontes desconhecidas. Precisa de Android 7 ou mais novo. No GRID, toque em **Conectar** e escolha o adaptador. Se pedir senha, tente `1234` ou `0000`.
 
 O ELM327 atende um aparelho por vez: feche o Car Scanner antes e escolha entre celular e multimídia.
@@ -30,10 +32,10 @@ Enquanto não tiver a conta, dá para ver no computador com o [Desktop Head Unit
 
 ## Atualizar
 
-O APK procura versões novas nas Releases do repositório em que foi gerado. Para isso o repositório precisa ser público.
+O APK procura versões novas nas Releases deste repositório (`grid.updateRepo` em `gradle.properties`), que precisa ser público.
 
 1. Mude `versionText` em `app/build.gradle.kts`.
-2. Crie e envie a tag: `git tag v0.2.0 && git push origin v0.2.0`.
+2. Crie e envie a tag: `git tag v0.2.0 && git push origin v0.2.0` (ou crie a Release com essa tag pelo site do GitHub).
 3. O GitHub Actions testa, assina e publica. O app avisa em **Ajustes**.
 
 Segredos do repositório (Settings → Secrets → Actions): `GRID_KEYSTORE_BASE64` (o `.jks` em base64), `GRID_STOREPASSWORD`, `GRID_KEYALIAS` e `GRID_KEYPASSWORD`.
@@ -49,7 +51,7 @@ JDK 17 ou mais novo e Android SDK 36.
 ```
 
 ```bash
-./gradlew :app:assembleSideloadRelease -Pgrid.updateRepo=usuario/repositorio
+./gradlew :app:assembleSideloadRelease
 ```
 
 Para assinar no computador, crie `keystore.properties` na raiz com `storeFile`, `storePassword`, `keyAlias` e `keyPassword`.
