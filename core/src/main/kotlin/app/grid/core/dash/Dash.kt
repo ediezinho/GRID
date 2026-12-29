@@ -59,7 +59,7 @@ object GridPacker {
 
     private fun size(c: CardSpec, shape: Shape): Pair<Int, Int> {
         val w = c.w.coerceIn(1, 6); val h = c.h.coerceIn(1, 6)
-        val flat = c.type == CardType.SENSOR && (c.viz == Viz.BAR || c.viz == Viz.NUMBER || c.viz == Viz.LEDS)
+        val flat = c.type == CardType.SHIFT || c.type == CardType.SENSOR && (c.viz == Viz.BAR || c.viz == Viz.NUMBER || c.viz == Viz.LEDS)
         return when (shape) {
             Shape.WIDE -> w to h
             Shape.TALL -> when {
@@ -86,7 +86,7 @@ object Defaults {
             s(S.RPM, Viz.GAUGE, 2, 6), s(S.V, Viz.GAUGE, 2, 4), c(CardType.MAP, 2, 4),
             s(S.THROTTLE, Viz.BAR, 2, 2), s(S.COOLANT, Viz.NUMBER, 2, 2))),
         DashPage("p2", "Performance", listOf(
-            c(CardType.GMETER, 2, 4), s(S.POWER, Viz.ARC, 2, 4), c(CardType.ACCEL, 2, 6), s(S.RPM, Viz.LEDS, 4, 2))),
+            c(CardType.GMETER, 2, 4), s(S.POWER, Viz.ARC, 2, 4), c(CardType.ACCEL, 2, 6), c(CardType.SHIFT, 4, 2))),
         DashPage("p3", "Mapa", listOf(
             c(CardType.MAP, 4, 6), s(S.V, Viz.NUMBER, 2, 2), c(CardType.RACE, 2, 2), s(S.RPM, Viz.BAR, 2, 2))),
         DashPage("p4", "Consumo", listOf(
@@ -103,7 +103,7 @@ object Defaults {
                 s(S.THROTTLE, Viz.BAR, 2, 2), s(S.COOLANT, Viz.NUMBER, 2, 2))),
             DashPage("n2", "Mapa", listOf(c(CardType.MAP, 6, 6))))),
         Preset("f_track", "Pista", 0xFFE10600, ThemeMode.LIGHT, listOf(
-            DashPage("t1", "Volta", listOf(s(S.RPM, Viz.LEDS, 6, 2), c(CardType.RACE, 2, 4), c(CardType.MAP, 2, 4), s(S.V, Viz.GAUGE, 2, 4))),
+            DashPage("t1", "Volta", listOf(c(CardType.SHIFT, 6, 2), c(CardType.RACE, 2, 4), c(CardType.MAP, 2, 4), s(S.V, Viz.GAUGE, 2, 4))),
             DashPage("t2", "Motor", listOf(s(S.POWER, Viz.GAUGE, 2, 4), s(S.TORQUE, Viz.GAUGE, 2, 4), c(CardType.GMETER, 2, 4),
                 s(S.COOLANT, Viz.BAR, 2, 2), s(S.IAT, Viz.BAR, 2, 2), s(S.TIMING, Viz.BAR, 2, 2))))),
     )

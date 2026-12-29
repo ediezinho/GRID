@@ -59,7 +59,11 @@ class GridSession : Session() {
 
     override fun onCreateScreen(intent: Intent): Screen {
         dark.value = carContext.isDarkMode
-        runCatching { DriveService.start(carContext) }.onFailure { Log.w("GRID", "serviço pelo carro", it) }
+        val g = GridApp.graph
+        g.inCar = true; g.drive.start(); DriveService.keepAlive(carContext)
+        lifecycle.addObserver(object : DefaultLifecycleObserver {
+            override fun onDestroy(owner: LifecycleOwner) { g.inCar = false; if (!g.onScreen && !DriveService.busy(g)) g.drive.stop() }
+        })
         val renderer = DashRenderer(carContext, lifecycle, dark)
         return DashScreen(carContext, renderer)
     }

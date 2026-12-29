@@ -32,7 +32,7 @@ class ElmClient(private val transport: ElmTransport) {
         readPrompt(timeoutMs) ?: run {
             // Qualquer byte interrompe o comando pendente; o prompt de volta prova que o adaptador está vivo.
             transport.write("\r".encodeToByteArray())
-            readPrompt(1500) ?: throw ElmException("O adaptador parou de responder")
+            readPrompt(1500) ?: throw ElmException("O leitor parou de responder")
             "NO DATA"
         }
     }
@@ -40,7 +40,7 @@ class ElmClient(private val transport: ElmTransport) {
     private suspend fun readPrompt(timeoutMs: Long): String? = withTimeoutOrNull(timeoutMs) {
         val sb = StringBuilder()
         while (true) {
-            val chunk = transport.incoming.receiveCatching().getOrNull() ?: throw ElmException("Conexão com o adaptador perdida")
+            val chunk = transport.incoming.receiveCatching().getOrNull() ?: throw ElmException("Conexão com o leitor perdida")
             val s = chunk.decodeToString()
             val end = s.indexOf('>')
             if (end >= 0) { sb.append(s, 0, end); return@withTimeoutOrNull sb.toString() }
@@ -54,7 +54,8 @@ class ElmClient(private val transport: ElmTransport) {
 
 sealed interface ObdState {
     data object Idle : ObdState
-    data class Connecting(val step: String) : ObdState
+    /** linked: o leitor já respondeu, falta só a ECU. */
+    data class Connecting(val step: String, val linked: Boolean = false) : ObdState
     /** O adaptador responde, mas a ECU não: normalmente a chave está desligada. */
     data class WaitingEcu(val adapter: String) : ObdState
     data class Online(val adapter: String, val protocol: String, val supported: Set<Int>) : ObdState
@@ -116,7 +117,7 @@ class ObdEngine(
             _state.value = ObdState.Connecting("Conectando a ${transport.label}")
             transport.open()
             val c = ElmClient(transport)
-            _state.value = ObdState.Connecting("Iniciando o adaptador")
+            _state.value = ObdState.Connecting("Iniciando o leitor", true)
             val version = init(c)
             var proto = savedProtocol
             while (true) {
@@ -153,13 +154,14 @@ class ObdEngine(
         misses.clear()
         scheduler.reset()
         val v = Regex("""ELM\s?327\s*v?[\d.]*\w?""", RegexOption.IGNORE_CASE).find(hello)?.value
-        return v?.trim() ?: "ELM327"
+        // Na tela, só o que ele é: o nome do chip é marca registrada.
+        return "Leitor OBD2" + (v?.let { Regex("""v?\d\.[\w.]*""").find(it.substringAfter("327")) }?.let { " " + it.value } ?: "")
     }
 
     private suspend fun findEcu(c: ElmClient, saved: String?): Pair<String, Set<Int>>? {
         // O protocolo salvo evita a busca automática, que em ISO 9141 leva vários segundos.
         for (p in listOfNotNull(saved?.lastOrNull()?.toString(), "0").distinct()) {
-            _state.value = ObdState.Connecting(if (p == "0") "Procurando o protocolo do carro" else "Falando com a ECU")
+            _state.value = ObdState.Connecting(if (p == "0") "Procurando o protocolo do carro" else "Falando com a ECU", true)
             c.send("ATSP$p", 2000)
             val r = c.send("0100", if (p == "0") 25000 else 12000)
             val first = ObdParser.allData(r, 0x41, 0x00)

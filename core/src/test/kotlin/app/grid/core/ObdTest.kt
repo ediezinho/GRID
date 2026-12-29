@@ -69,6 +69,20 @@ class ObdTest {
         job.cancel()
     }
 
+    @Test fun scansFaultsWithoutBrandNames() = runTest {
+        val tel = Telemetry(); val clock = { testScheduler.currentTime + 1 }
+        val e = ObdEngine(tel, { setOf(S.RPM) }, now = clock)
+        val job = launch { e.run(ElmSimulator(SimCar(loop), dtcs = listOf("0420", "0171"), now = clock), null) {} }
+        advanceTimeBy(15_000)
+        assertEquals("Leitor OBD2 v1.5", assertIs<ObdState.Online>(e.state.value).adapter)
+        assertEquals(true to 2, e.exclusive { Diagnostics.status(it) })
+        val s = e.exclusive { Diagnostics.scan(it, e.isCan) }
+        assertTrue(s.milOn && s.conclusive); assertEquals(listOf("P0420", "P0171"), s.codes.map { it.code })
+        assertTrue(e.exclusive { Diagnostics.clear(it) }); val c = e.exclusive { Diagnostics.scan(it, e.isCan) }
+        assertTrue(c.conclusive && c.codes.isEmpty() && !c.milOn)
+        job.cancel()
+    }
+
     @Test fun survivesDumbCloneAndIgnitionCycle() = runTest {
         val tel = Telemetry(); val clock = { testScheduler.currentTime + 1 }
         val sim = ElmSimulator(SimCar(loop), dumbClone = true, now = clock).apply { ignition = false }

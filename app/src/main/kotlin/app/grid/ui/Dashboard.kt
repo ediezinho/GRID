@@ -5,13 +5,14 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.BatteryManager
-import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerDefaults
@@ -42,6 +43,7 @@ import app.grid.core.model.*
 import app.grid.core.obd.ObdState
 import app.grid.data.newId
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlin.math.max
 import kotlin.math.roundToInt
 
@@ -49,7 +51,7 @@ import kotlin.math.roundToInt
  * Painel de páginas. Em modo carro (Android Auto) não há menus nem edição: só ver e trocar de página.
  */
 @Composable
-fun Dashboard(pager: PagerState, onMenu: () -> Unit, onConnect: () -> Unit, car: Boolean = false, hud: Boolean = false, onPages: (Int) -> Unit = {}) = BoxWithConstraints(Modifier.fillMaxSize()) {
+fun Dashboard(pager: PagerState, onMenu: () -> Unit, onConnect: () -> Unit, car: Boolean = false, hud: Boolean = false, onAlerts: () -> Unit = {}, onPages: (Int) -> Unit = {}) = BoxWithConstraints(Modifier.fillMaxSize()) {
     val g = LocalGraph.current; val c = LocalColors.current
     val state by g.store.state.collectAsState()
     var edit by remember { mutableStateOf(false) }
@@ -62,8 +64,12 @@ fun Dashboard(pager: PagerState, onMenu: () -> Unit, onConnect: () -> Unit, car:
         state.pages.flatMap { p -> GridPacker.split(p.cards, shape, rows).mapIndexed { i, l -> p.copy(id = "${p.id}#$i", cards = l) } }
     }
     SideEffect { onPages(pages.size) }
-    Column(Modifier.fillMaxSize().background(c.bg).then(if (car) Modifier else Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))).then(if (hud) Modifier.graphicsLayer { scaleX = -1f } else Modifier)) {
-        if (!car) Header(pages.getOrNull(pager.currentPage)?.name ?: "", edit, onMenu, onConnect, { edit = !edit }, { pageMenu = true })
+    // A página escolhida só é aberta depois que existe na tela: criar e pular no mesmo instante derrubava o app.
+    var goTo by remember { mutableStateOf<String?>(null) }
+    val known = pages.map { it.id }
+    LaunchedEffect(goTo, known) { val i = known.indexOf(goTo ?: return@LaunchedEffect); if (i >= 0) { snapshotFlow { pager.pageCount }.first { it > i }; pager.scrollToPage(i); goTo = null } }
+    Column(Modifier.fillMaxSize().background(c.bg).then(if (car) Modifier else Modifier.windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Bottom))).then(if (hud) Modifier.graphicsLayer { scaleX = -1f } else Modifier)) {
+        if (!car) Header(pages.getOrNull(pager.currentPage)?.name ?: "", edit, onMenu, onConnect, onAlerts, { edit = !edit }, { pageMenu = true })
         HorizontalPager(pager, Modifier.weight(1f), key = { pages.getOrNull(it)?.id ?: it }, beyondViewportPageCount = 0, userScrollEnabled = !edit,
             // Com o carro andando o gesto sai curto: 15% da tela já troca de página.
             flingBehavior = PagerDefaults.flingBehavior(pager, snapPositionalThreshold = 0.15f)) { i ->
@@ -78,7 +84,8 @@ fun Dashboard(pager: PagerState, onMenu: () -> Unit, onConnect: () -> Unit, car:
     }
     menu?.let { (p, id) -> pages.firstOrNull { it.id == p }?.cards?.firstOrNull { it.id == id }?.let { CardEditor(p, it) { menu = null } } ?: run { menu = null } }
     adding?.let { p -> AddCard({ adding = null }) { g.store.addCard(p, it); adding = null } }
-    if (pageMenu) PageEditor(pager) { pageMenu = false }
+    if (pageMenu) PageEditor({ goTo = it }) { pageMenu = false }
+    if (!car) AlertBanner(Modifier.align(Alignment.TopCenter), onAlerts)
 }
 
 /** Formatos do Android Auto: tela cheia, meia tela e coluna. */
@@ -89,7 +96,7 @@ private fun carShape(w: Dp, h: Dp): Shape = when {
 }
 
 @Composable
-private fun Header(page: String, edit: Boolean, onMenu: () -> Unit, onConnect: () -> Unit, onEdit: () -> Unit, onPages: () -> Unit) {
+private fun Header(page: String, edit: Boolean, onMenu: () -> Unit, onConnect: () -> Unit, onAlerts: () -> Unit, onEdit: () -> Unit, onPages: () -> Unit) {
     val c = LocalColors.current; val g = LocalGraph.current
     val obd by g.drive.obd.collectAsState(); val trip by g.drive.tripFlow.collectAsState()
     BoxWithConstraints(Modifier.fillMaxWidth().background(if (c.dark) c.card else c.bg).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
@@ -100,7 +107,8 @@ private fun Header(page: String, edit: Boolean, onMenu: () -> Unit, onConnect: (
             else if (wide) Text(page, Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onPages).padding(8.dp), color = c.dim, fontSize = 14.sp, maxLines = 1)
             Spacer(Modifier.weight(1f))
             if (trip != null && wide) { Box(Modifier.size(8.dp).clip(CircleShape).background(c.warn)); Dim(" Trajeto  ") }
-            Link(obd, onConnect)
+            if (wide || !edit) Link(obd, onConnect)
+            Bell(onAlerts)
             if (wide) Clock()
             if (edit && !wide) Tap(Ico.LIST, "Páginas", onPages)
             Tap(if (edit) Ico.CHECK else Ico.EDIT, if (edit) "Concluir edição" else "Editar painel", onEdit, tint = if (edit) c.accentText else c.text)
@@ -119,6 +127,38 @@ private fun Link(s: ObdState, onClick: () -> Unit) {
         Icon(Ico.BLUETOOTH, 18.dp, col.copy(alpha = a), "Conexão OBD")
         val t = when (s) { is ObdState.Online -> if (g.drive.demo) "Demo" else "ECU"; is ObdState.WaitingEcu -> "Ligue a chave"; is ObdState.Failed, ObdState.Idle -> "Conectar"; is ObdState.Connecting -> "" }
         if (t.isNotEmpty()) Text(t, Modifier.padding(start = 5.dp), color = col, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+    }
+}
+
+/** Sino com a quantidade de alertas não lidos. Vermelho quando há falha da ECU ou problema no carro. */
+@Composable
+private fun Bell(onClick: () -> Unit) {
+    val c = LocalColors.current; val g = LocalGraph.current
+    val list by g.alerts.list.collectAsState()
+    val n = list.count { !it.read }; val bad = list.any { !it.read && (it.kind == AlertKind.FAULT || it.kind == AlertKind.CAR) }
+    Box {
+        Tap(Ico.BELL, if (n == 0) "Alertas" else "Alertas, $n não lidos", onClick, tint = if (n == 0) c.dim else c.text)
+        if (n > 0) Box(Modifier.align(Alignment.TopEnd).padding(top = 5.dp, end = 4.dp).defaultMinSize(17.dp, 17.dp).clip(CircleShape).background(if (bad) c.warn else c.accent).padding(horizontal = 4.dp), Alignment.Center) {
+            Text(if (n > 9) "9+" else "$n", fontSize = 10.sp, lineHeight = 12.sp, fontWeight = FontWeight.Bold, color = if (bad) androidx.compose.ui.graphics.Color.White else c.onAccent)
+        }
+    }
+}
+
+/** Faixa que desce no painel quando algo acontece. Some sozinha, e deslizar para cima dispensa. */
+@Composable
+private fun AlertBanner(modifier: Modifier, onOpen: () -> Unit) {
+    val g = LocalGraph.current; val c = LocalColors.current
+    var a by remember { mutableStateOf<Alert?>(null) }; var show by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { g.alerts.fresh.collect { a = it; show = true; delay(if (it.kind == AlertKind.CAR) 9000 else 6000); show = false; delay(300) } }
+    AnimatedVisibility(show, modifier.windowInsetsPadding(WindowInsets.safeDrawing).padding(10.dp).widthIn(max = 520.dp), enter = slideInVertically { -it } + fadeIn(), exit = slideOutVertically { -it } + fadeOut()) {
+        a?.let { x ->
+            val col = x.kind.color()
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(c.raised).border(1.5.dp, col.copy(alpha = 0.8f), RoundedCornerShape(16.dp))
+                .pointerInput(x.id) { detectVerticalDragGestures { ch, dy -> if (dy < -6) { ch.consume(); show = false } } }.clickable { show = false; onOpen() }.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(x.kind.ico(), 26.dp, col)
+                Column(Modifier.weight(1f).padding(start = 13.dp)) { Text(x.title, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis); Text(x.text, color = c.dim, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+            }
+        }
     }
 }
 

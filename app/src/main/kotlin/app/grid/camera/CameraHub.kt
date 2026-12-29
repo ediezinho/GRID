@@ -36,14 +36,18 @@ class CameraHub(private val ctx: Context, private val store: Store, private val 
 
     val recording = MutableStateFlow(false)
     val error = MutableStateFlow<String?>(null)
+    /** Câmera em uso agora. Só uma abre por vez: os cards de outra câmera avisam em vez de congelar. */
+    val active = MutableStateFlow<String?>(null)
     val dir = File(ctx.getExternalFilesDir(null) ?: ctx.filesDir, "videos")
 
     // Tudo abaixo só é tocado na thread da câmera.
-    private val previews = LinkedHashMap<Any, Surface>()
+    private class Preview(val camera: String, val surface: Surface)
+    private val previews = LinkedHashMap<Any, Preview>()
     private var device: CameraDevice? = null
     private var session: CameraCaptureSession? = null
     private var openId: String? = null
     private var opening = false
+    internal val opened: String? get() = device?.id
     private var recorder: MediaRecorder? = null
     private var rotateJob: Job? = null
 
@@ -64,21 +68,31 @@ class CameraHub(private val ctx: Context, private val store: Store, private val 
     /** 720p basta para card e gravação, e qualquer multimídia aguenta. */
     fun size(i: CamInfo): Size = i.sizes.filter { it.width <= 1280 && it.height <= 720 }.maxByOrNull { it.width * it.height } ?: i.sizes.firstOrNull() ?: Size(640, 480)
 
-    fun attach(key: Any, camera: String, s: Surface) = post { previews[key] = s; if (openId != camera && recorder == null) closeDevice(); openId = openId ?: camera; ensure() }
-    fun detach(key: Any) = post { if (previews.remove(key) != null) { if (previews.isEmpty() && recorder == null) closeDevice() else configure() } }
+    fun attach(key: Any, camera: String, s: Surface) = post { previews[key] = Preview(camera, s); if (recorder == null) use(camera); ensure() }
+    fun detach(key: Any) = post { if (previews.remove(key) != null) settle() }
+
+    /** Troca de câmera: fecha a atual e a próxima abre no ensure(). Gravando, a câmera da gravação manda. */
+    private fun use(camera: String) { if (openId != camera) { closeDevice(); openId = camera; active.value = camera } }
+    /** Depois que um card some: segue com quem ficou na tela ou desliga. */
+    private fun settle() {
+        if (recorder == null) {
+            if (previews.isEmpty()) { closeDevice(); return }
+            if (previews.values.none { it.camera == openId }) use(previews.values.last().camera)
+        }
+        ensure()
+    }
 
     fun startRecording(camera: String?) {
         if (!allowed()) { error.value = "Permita o acesso à câmera"; return }
         val i = info(camera) ?: run { error.value = "Nenhuma câmera disponível para apps"; return }
         post {
             if (recorder != null) return@post
-            if (openId != i.id) closeDevice()
-            openId = i.id
+            use(i.id)
             if (newRecorder(i)) { recording.value = true; ensure() }
         }
     }
 
-    fun stopRecording() = post { finishRecorder(); recording.value = false; if (previews.isEmpty()) closeDevice() else configure() }
+    fun stopRecording() = post { finishRecorder(); recording.value = false; settle() }
 
     private fun newRecorder(i: CamInfo): Boolean = try {
         dir.mkdirs(); trim()
@@ -117,24 +131,31 @@ class CameraHub(private val ctx: Context, private val store: Store, private val 
         opening = true
         try {
             mgr.openCamera(id, object : CameraDevice.StateCallback() {
-                override fun onOpened(d: CameraDevice) { opening = false; error.value = null; device = d; if (previews.isEmpty() && recorder == null) closeDevice() else configure() }
-                override fun onDisconnected(d: CameraDevice) { opening = false; d.close(); device = null; session = null; error.value = "Outro app está usando a câmera"; retry() }
-                override fun onError(d: CameraDevice, e: Int) { opening = false; d.close(); device = null; session = null; error.value = "A câmera não abriu (código $e)"; retry() }
+                override fun onOpened(d: CameraDevice) {
+                    opening = false
+                    // O card pode ter trocado de câmera enquanto esta abria.
+                    if (d.id != openId) { d.close(); ensure(); return }
+                    error.value = null; wait = 700; device = d; configure()
+                }
+                override fun onDisconnected(d: CameraDevice) { opening = false; d.close(); if (d.id != openId) { ensure(); return }; device = null; session = null; error.value = "Outro app está usando a câmera"; retry() }
+                override fun onError(d: CameraDevice, e: Int) { opening = false; d.close(); if (d.id != openId) { ensure(); return }; device = null; session = null; error.value = "A câmera não abriu (código $e)"; retry() }
             }, handler)
         } catch (e: Exception) { opening = false; Log.w("GRID", "câmera", e); error.value = "A câmera não está disponível"; retry() }
     }
 
-    private fun retry() { handler.postDelayed({ if (device == null && (previews.isNotEmpty() || recorder != null)) ensure() }, 4000) }
+    private fun retry() { handler.postDelayed({ if (device == null && (previews.isNotEmpty() || recorder != null)) ensure() }, wait); wait = (wait * 2).coerceAtMost(5000) }
+    private var wait = 700L
 
     private fun configure() {
         val d = device ?: return
         val rec = recorder?.surface
-        val targets = (previews.values.filter { it.isValid } + listOfNotNull(rec)).distinct()
+        val targets = (previews.values.filter { it.camera == openId && it.surface.isValid }.map { it.surface } + listOfNotNull(rec)).distinct()
         if (targets.isEmpty()) return
         try {
             @Suppress("DEPRECATION")
             d.createCaptureSession(targets, object : CameraCaptureSession.StateCallback() {
                 override fun onConfigured(s: CameraCaptureSession) {
+                    if (d !== device) return
                     session = s
                     try {
                         val q = d.createCaptureRequest(if (rec != null) CameraDevice.TEMPLATE_RECORD else CameraDevice.TEMPLATE_PREVIEW)
@@ -152,6 +173,6 @@ class CameraHub(private val ctx: Context, private val store: Store, private val 
     private var startedSurface: Surface? = null
     private fun started(s: Surface) = startedSurface === s
 
-    private fun closeDevice() { runCatching { session?.close() }; runCatching { device?.close() }; session = null; device = null; openId = null }
+    private fun closeDevice() { runCatching { session?.close() }; runCatching { device?.close() }; session = null; device = null; openId = null; active.value = null }
     private fun post(f: () -> Unit) { handler.post { runCatching(f).onFailure { Log.w("GRID", "câmera", it) } } }
 }

@@ -36,7 +36,12 @@ data class DriverProfile(
 @Serializable data class Adapter(val kind: LinkKind, val address: String, val name: String)
 
 @Serializable enum class CardType(val label: String) {
-    SENSOR("Sensor"), GMETER("Força G"), MAP("Minimapa"), CAMERA("Câmera"), TRIP("Trajeto"), ACCEL("Arrancada"), RACE("Percurso")
+    SENSOR("Sensor"), GMETER("Força G"), MAP("Minimapa"), CAMERA("Câmera"), TRIP("Trajeto"), ACCEL("Arrancada"), RACE("Percurso"), SHIFT("Troca de marcha")
+}
+
+@Serializable enum class ShiftMode(val label: String, val about: String) {
+    AUTO("Automático", "Acompanha o seu pé: leve troca cedo, no fundo leva perto do corte"),
+    ECO("Econômico", "Sempre troca cedo, para gastar menos"), SPORT("Esportivo", "Sempre perto do corte")
 }
 
 @Serializable enum class Viz(val label: String) {
@@ -49,6 +54,7 @@ data class CardSpec(
     val id: String, val type: CardType = CardType.SENSOR, val sensor: String? = null, val viz: Viz = Viz.GAUGE,
     val w: Int = 2, val h: Int = 2, val min: Double? = null, val max: Double? = null, val warn: Double? = null,
     val color: Long? = null, val camera: String? = null, val zoom: Float = 16.2f, val headingUp: Boolean = true,
+    val shift: ShiftMode = ShiftMode.AUTO,
 )
 
 @Serializable data class DashPage(val id: String, val name: String, val cards: List<CardSpec>)
@@ -73,7 +79,44 @@ data class AppState(
     val fuelPrice: Double = 6.20, val fuel: List<FuelEntry> = emptyList(), val litersSinceFill: Double = 0.0,
     val customPids: List<CustomPid> = emptyList(), val friends: List<Friend> = emptyList(),
     val keepScreenOn: Boolean = true, val onboarded: Boolean = false, val mirrorHud: Boolean = false,
+    val notifyFriends: Boolean = true, val notifyCar: Boolean = true,
 )
+
+@Serializable enum class AlertKind(val label: String) { FAULT("Falhas"), CAR("Carro"), FRIEND("Amigos"), RECORD("Recordes"), APP("App") }
+
+/** key identifica a mesma situação: enquanto ela estiver aberta (resolvedAt nulo) não gera outro alerta. */
+@Serializable
+data class Alert(
+    val id: String, val at: Long, val kind: AlertKind, val title: String, val text: String, val key: String? = null,
+    val read: Boolean = false, val resolvedAt: Long? = null, val demo: Boolean = false,
+)
+
+object AlertLog {
+    const val MAX = 300
+    fun add(l: List<Alert>, a: Alert): List<Alert> = if (a.key != null && l.any { it.key == a.key && it.demo == a.demo && it.resolvedAt == null }) l else (listOf(a) + l).take(MAX)
+
+    /** Confere a leitura da ECU com o histórico. Devolve o histórico novo e só os códigos que acabaram de aparecer. */
+    fun faults(l: List<Alert>, codes: List<Triple<String, String, String>>, now: Long, demo: Boolean, conclusive: Boolean, newId: () -> String): Pair<List<Alert>, List<Alert>> {
+        val present = codes.map { "dtc:${it.first}" }.toSet()
+        var out = if (!conclusive) l else l.map { if (it.kind == AlertKind.FAULT && it.demo == demo && it.resolvedAt == null && it.key !in present) it.copy(resolvedAt = now) else it }
+        val fresh = codes.distinctBy { it.first }.filter { c -> out.none { it.key == "dtc:${c.first}" && it.demo == demo && it.resolvedAt == null } }
+            .map { (code, text, kind) -> Alert(newId(), now, AlertKind.FAULT, "$code · $kind", text, "dtc:$code", demo = demo) }
+        fresh.forEach { out = add(out, it) }
+        return out to fresh
+    }
+}
+
+/** Nível do piloto: 1 ponto por km, 25 por marca de arrancada e 10 por percurso completado. */
+data class Level(val number: Int, val points: Int, val from: Int, val next: Int) {
+    val progress get() = (points - from).toFloat() / (next - from)
+    companion object {
+        fun of(km: Double, marks: Int, runs: Int): Level {
+            val p = (km + marks * 25 + runs * 10).toInt(); var n = 1
+            while (25 * n * (n + 1) <= p) n++
+            return Level(n, p, 25 * n * (n - 1), 25 * n * (n + 1))
+        }
+    }
+}
 
 /** Arquivo .grid trocado entre amigos: um cartão de piloto ou um percurso com seus tempos. */
 @Serializable

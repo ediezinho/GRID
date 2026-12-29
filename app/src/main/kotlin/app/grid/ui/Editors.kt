@@ -2,7 +2,6 @@ package app.grid.ui
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.background
 import androidx.compose.material3.Slider
@@ -21,13 +20,13 @@ import app.grid.core.obd.SensorDef
 import app.grid.core.obd.Sensors
 import app.grid.core.obd.Source
 import app.grid.data.newId
-import kotlinx.coroutines.launch
 
 /** Tamanho inicial que combina com cada formato. */
 private fun sizeFor(t: CardType, v: Viz): Pair<Int, Int> = when {
     t == CardType.SENSOR && v in setOf(Viz.BAR, Viz.NUMBER) -> 2 to 2
     t == CardType.SENSOR && v == Viz.LEDS -> 4 to 2
     t == CardType.SENSOR && v == Viz.GRAPH -> 3 to 3
+    t == CardType.SHIFT -> 4 to 2
     t == CardType.TRIP || t == CardType.RACE -> 2 to 3
     else -> 2 to 4
 }
@@ -60,6 +59,15 @@ fun CardEditor(pageId: String, card: CardSpec, onClose: () -> Unit) {
             Slider(z, { z = it }, valueRange = 13f..18f, onValueChangeFinished = { set { it.copy(zoom = z) } })
             Toggle("Girar com o carro", "Desligado, o norte fica sempre para cima", card.headingUp) { v -> set { it.copy(headingUp = v) } }
         }
+        if (card.type == CardType.SHIFT) {
+            Heading("Quando avisar")
+            Choice(ShiftMode.entries, card.shift, { it.label }, { v -> set { it.copy(shift = v) } })
+            Dim(card.shift.about)
+            if (card.shift != ShiftMode.ECO) {
+                NumBox("Trocar em (rpm), com o pé no fundo", card.warn ?: (s.profile.car.redline - 250).toDouble(), 0) { v -> if (v in 1500.0..14000.0) set { it.copy(warn = v) } }
+                Dim("O corte do seu carro está em ${s.profile.car.redline} rpm. Muda em Piloto e amigos.")
+            }
+        }
         if (card.type == CardType.CAMERA) {
             Heading("Câmera")
             val cams = remember { g.camera.list() }
@@ -71,14 +79,15 @@ fun CardEditor(pageId: String, card: CardSpec, onClose: () -> Unit) {
             Stepper("Largura", card.w, 1..6) { v -> set { it.copy(w = v) } }
         }
         Stepper("Altura", card.h, 1..6) { v -> set { it.copy(h = v) } }
-        Heading("Cor deste card")
+        Heading(if (card.type == CardType.SHIFT) "Cor do ícone" else "Cor deste card")
         ColorPicker(card.color ?: s.accent) { v -> set { it.copy(color = if (v == s.accent) null else v) } }
         if (card.color != null) Action("Usar a cor do app", { set { it.copy(color = null) } }, primary = false)
         if (moving) { Heading("Mover para"); Choice(s.pages.filter { it.id != pageId }, null, { it?.name ?: "" }, { p -> p?.let { g.store.moveCard(pageId, it.id, card.id) }; onClose() }) }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (s.pages.size > 1 && !moving) Action("Mover", { moving = true }, Modifier.weight(1f), primary = false)
-            Action("Duplicar", { g.store.addCard(pageId, card.copy(id = newId())); onClose() }, Modifier.weight(1f), primary = false)
-            Action("Remover", { g.store.removeCard(pageId, card.id); onClose() }, Modifier.weight(1f), danger = true)
+        @OptIn(ExperimentalLayoutApi::class)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (s.pages.size > 1 && !moving) Action("Mover", { moving = true }, primary = false)
+            Action("Duplicar", { g.store.addCard(pageId, card.copy(id = newId())); onClose() }, primary = false)
+            Action("Remover", { g.store.removeCard(pageId, card.id); onClose() }, danger = true)
         }
     }
 }
@@ -124,7 +133,7 @@ fun AddCard(onClose: () -> Unit, onAdd: (CardSpec) -> Unit) {
     val c = LocalColors.current
     Sheet("Adicionar card", onClose) {
         val sub = mapOf(CardType.SENSOR to "Qualquer dado da ECU, do GPS ou calculado", CardType.GMETER to "Aceleração, frenagem e curva", CardType.MAP to "Ruas ao redor e o caminho feito", CardType.CAMERA to "Ré, frontal ou do aparelho, com gravação",
-            CardType.TRIP to "Distância, consumo, custo e tempo", CardType.ACCEL to "0 a 100, retomadas, 201 m e 402 m", CardType.RACE to "Cronômetro e fantasma do melhor tempo")
+            CardType.TRIP to "Distância, consumo, custo e tempo", CardType.ACCEL to "0 a 100, retomadas, 201 m e 402 m", CardType.RACE to "Cronômetro e fantasma do melhor tempo", CardType.SHIFT to "Luzes do verde ao vermelho e aviso de avançar ou reduzir")
         CardType.entries.forEach { t ->
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(c.raised).clickable { if (t == CardType.SENSOR) sensor = true else { val (w, h) = sizeFor(t, Viz.GAUGE); onAdd(CardSpec(newId(), t, w = w, h = h)) } }.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(CardSpec("", t).ico(), 24.dp, c.accentText); Column(Modifier.padding(start = 14.dp)) { Text(t.label, fontWeight = FontWeight.SemiBold); Dim(sub[t]!!) }
@@ -134,19 +143,19 @@ fun AddCard(onClose: () -> Unit, onAdd: (CardSpec) -> Unit) {
 }
 
 @Composable
-fun PageEditor(pager: PagerState, onClose: () -> Unit) {
-    val g = LocalGraph.current; val s by g.store.state.collectAsState(); val scope = rememberCoroutineScope(); val c = LocalColors.current
+fun PageEditor(onGo: (String) -> Unit, onClose: () -> Unit) {
+    val g = LocalGraph.current; val s by g.store.state.collectAsState(); val c = LocalColors.current
     var naming by remember { mutableStateOf<DashPage?>(null) }
     naming?.let { p -> Prompt("Nome da página", "Nome", p.name, "Salvar", { naming = null }) { n -> g.store.editPage(p.id) { it.copy(name = n) } }; return }
     Sheet("Páginas", onClose) {
         s.pages.forEachIndexed { i, p ->
-            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(c.raised).clickable { scope.launch { pager.scrollToPage(i) }; onClose() }.padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(p.name, Modifier.weight(1f), fontWeight = FontWeight.SemiBold); Dim("${p.cards.size} cards")
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(c.raised).clickable { onGo(p.id); onClose() }.padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f).padding(vertical = 6.dp)) { Text(p.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis); Dim("${p.cards.size} cards") }
                 Tap(Ico.WRENCH, "Renomear ${p.name}", { naming = p }, size = 18.dp)
                 if (i > 0) Tap(Ico.BACK, "Mover ${p.name} para antes", { g.store.update { st -> st.copy(pages = st.pages.toMutableList().apply { add(i - 1, removeAt(i)) }) } }, size = 20.dp)
                 if (s.pages.size > 1) Tap(Ico.TRASH, "Apagar ${p.name}", { g.store.update { st -> st.copy(pages = st.pages.filterNot { it.id == p.id }) } }, size = 18.dp, tint = c.warn)
             }
         }
-        Action("Nova página", { g.store.update { st -> st.copy(pages = st.pages + DashPage(newId(), "Página ${st.pages.size + 1}", emptyList())) }; scope.launch { pager.scrollToPage(s.pages.size) }; onClose() }, icon = Ico.PLUS)
+        Action("Nova página", { val id = newId(); g.store.update { st -> st.copy(pages = st.pages + DashPage(id, "Página ${st.pages.size + 1}", emptyList())) }; onGo(id); onClose() }, icon = Ico.PLUS)
     }
 }

@@ -32,7 +32,7 @@ import app.grid.core.telemetry.AccelTimer
 fun CardSpec.title(): String = if (type == CardType.SENSOR) sensor?.let { Sensors[it]?.name } ?: "Sensor" else type.label
 fun CardSpec.ico(): Ico = when (type) {
     CardType.SENSOR -> sensor?.let { Sensors[it]?.ico() } ?: Ico.GAUGE; CardType.GMETER -> Ico.GFORCE; CardType.MAP -> Ico.MAP; CardType.CAMERA -> Ico.CAMERA
-    CardType.TRIP -> Ico.ROAD; CardType.ACCEL -> Ico.CLOCK; CardType.RACE -> Ico.FLAG
+    CardType.TRIP -> Ico.ROAD; CardType.ACCEL -> Ico.CLOCK; CardType.RACE -> Ico.FLAG; CardType.SHIFT -> Ico.GEAR
 }
 
 @Composable
@@ -53,9 +53,10 @@ fun CardBody(card: CardSpec, onMenu: (() -> Unit)?, modifier: Modifier = Modifie
             CardType.TRIP -> TripCard(w, h)
             CardType.ACCEL -> AccelCard(accent)
             CardType.RACE -> RaceCard(accent, h)
+            CardType.SHIFT -> ShiftCard(card, w, h)
         }
         val overlay = card.type == CardType.MAP || card.type == CardType.CAMERA
-        val named = card.type == CardType.ACCEL || card.type == CardType.TRIP || card.type == CardType.RACE || (card.type == CardType.SENSOR && (flat || card.viz in setOf(Viz.BAR, Viz.NUMBER, Viz.LEDS, Viz.GRAPH)))
+        val named = card.type == CardType.ACCEL || card.type == CardType.TRIP || card.type == CardType.RACE || (card.type == CardType.SHIFT && h >= 130.dp) || (card.type == CardType.SENSOR && (flat || card.viz in setOf(Viz.BAR, Viz.NUMBER, Viz.LEDS, Viz.GRAPH)))
         Row(Modifier.fillMaxWidth().padding(start = 10.dp, top = if (flat) 5.dp else 8.dp), verticalAlignment = Alignment.CenterVertically) {
             val s = if (min(w, h) < 110.dp) 18.dp else 23.dp
             if (overlay) Box(Modifier.clip(RoundedCornerShape(8.dp)).background(c.card.copy(alpha = 0.72f)).padding(4.dp)) { Icon(card.ico(), s, c.accentText) }
@@ -134,8 +135,10 @@ private fun CameraCard(card: CardSpec) {
             }
             info == null -> Text("Nenhuma câmera disponível para apps neste aparelho", color = Color.White, fontSize = 13.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(16.dp))
             else -> {
+              // Cada câmera tem a própria superfície: trocar recria a prévia na hora.
+              key(info.id) {
                 val key = remember { Any() }
-                DisposableEffect(info.id) { onDispose { g.camera.detach(key) } }
+                DisposableEffect(Unit) { onDispose { g.camera.detach(key) } }
                 AndroidView({ ctx ->
                     TextureView(ctx).apply {
                         surfaceTextureListener = object : TextureView.SurfaceTextureListener {
@@ -161,6 +164,9 @@ private fun CameraCard(card: CardSpec) {
                         }
                     }
                 }, Modifier.fillMaxSize())
+              }
+                val active by g.camera.active.collectAsState()
+                if (active != null && active != info.id) Text(if (rec) "Gravando com outra câmera. Pare a gravação para ver esta" else "Outro card está usando a câmera", color = Color.White, fontSize = 13.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxSize().background(Color.Black).wrapContentHeight().padding(16.dp))
                 err?.let { Text(it, color = Color.White, fontSize = 13.sp, modifier = Modifier.background(Color.Black.copy(alpha = 0.6f)).padding(8.dp)) }
                 Row(Modifier.align(Alignment.BottomStart).padding(8.dp).clip(RoundedCornerShape(9.dp)).background(Color.Black.copy(alpha = 0.55f)).clickable { if (rec) g.camera.stopRecording() else g.camera.startRecording(info.id) }.padding(horizontal = 12.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(if (rec) Ico.STOP else Ico.RECORD, 18.dp, if (rec) c.warn else Color.White); Spacer(Modifier.width(7.dp)); Text(if (rec) "Gravando" else "Gravar", color = Color.White, fontSize = 13.sp)

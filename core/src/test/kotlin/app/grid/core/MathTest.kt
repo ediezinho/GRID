@@ -74,6 +74,35 @@ class MathTest {
         assertEquals(1.1, FuelLog.correction(1.0, 33.0, 30.0)!!, 0.001); assertNull(FuelLog.correction(1.0, 3.0, 3.0))
     }
 
+    /** Civic 1.7 manual: relações reais aproximadas, em rpm por km/h. */
+    @Test fun shiftAdvisorOnAManualCivic() {
+        fun run(gear: Double, from: Double, to: Double, rate: Double, thr: Double, mode: ShiftMode = ShiftMode.AUTO): Pair<Double?, Double?> {
+            val a = ShiftAdvisor(); var t = 1000L; var rpm = from; var up: Double? = null; var down: Double? = null
+            while (if (rate >= 0) rpm <= to else rpm >= to) {
+                val s = a.update(t, rpm, rpm / gear, thr, 6800, mode)
+                if (s.advice == ShiftAdvice.UP && up == null) up = rpm; if (s.advice == ShiftAdvice.DOWN && down == null) down = rpm
+                assertTrue(s.level in 0f..1f); t += 200; rpm += rate * 0.2
+                if (rate == 0.0 && t > 5000) break
+            }
+            return up to down
+        }
+        val full = run(74.0, 2000.0, 6800.0, 1200.0, 85.0).first!!; assertTrue(full in 5900.0..6550.0, "pé no fundo $full")
+        val calm = run(74.0, 1500.0, 6800.0, 500.0, 24.0).first!!; assertTrue(calm in 2300.0..3400.0, "pé leve $calm")
+        assertTrue(run(74.0, 1500.0, 6800.0, 500.0, 85.0, ShiftMode.ECO).first!! < 2600)
+        assertTrue(run(74.0, 1500.0, 6800.0, 500.0, 24.0, ShiftMode.SPORT).first!! > 6000)
+        assertNull(run(29.0, 2500.0, 6500.0, 300.0, 85.0).first, "última marcha não tem para onde subir")
+        assertNotNull(run(37.0, 1000.0, 1000.0, 0.0, 60.0).second, "quarta a 27 km/h pede redução")
+        assertNull(run(134.0, 1000.0, 1000.0, 0.0, 60.0).second, "primeira não reduz")
+        assertTrue(ShiftAdvisor().update(1000, 3500.0, 3500 / 29.0, 30.0, 6800, ShiftMode.AUTO).level < 0.4f, "em quinta a barra mede até o corte")
+        val idle = ShiftAdvisor(); for (i in 1..20) assertEquals(ShiftAdvice.NONE, idle.update(i * 200L, 750.0, 0.0, 14.0, 6800, ShiftMode.AUTO).advice)
+        assertEquals(ShiftState(), idle.update(9000, null, null, null, 6800, ShiftMode.AUTO))
+    }
+
+    @Test fun levelGrowsWithDistance() {
+        assertEquals(1, Level.of(0.0, 0, 0).number); assertEquals(2, Level.of(50.0, 0, 0).number); assertEquals(2, Level.of(0.0, 2, 0).number)
+        var last = 0; for (km in 0..200_000 step 37) { val l = Level.of(km.toDouble(), 0, 0); assertTrue(l.number >= last && l.progress in 0f..1f, "$l"); last = l.number }
+    }
+
     @Test fun raceTimesLapAndGhost() {
         val mid = GeoPoint(-23.700, -46.695)
         val lap = listOf(mid) + loop.subList(1, 5) + mid

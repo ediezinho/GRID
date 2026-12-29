@@ -27,9 +27,14 @@ import app.grid.core.model.TripPoint
 import app.grid.core.obd.*
 import app.grid.core.race.*
 import app.grid.core.telemetry.*
+import app.grid.alert.Alerts
+import app.grid.core.model.AlertKind
 import app.grid.data.Store
 import app.grid.data.newId
 import app.grid.link.transportFor
+import app.grid.ui.Br
+import app.grid.ui.delta
+import app.grid.ui.lapTime
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import java.io.BufferedWriter
@@ -39,7 +44,7 @@ data class Fix(val point: GeoPoint, val speed: Double, val heading: Double, val 
 data class AccelMark(val result: AccelResult, val record: Boolean, val delta: Double?)
 
 /** Coração do app: junta ECU, GPS e acelerômetro. Existe uma vez só e serve celular, multimídia e Android Auto ao mesmo tempo. */
-class Drive(private val ctx: Context, val store: Store, private val scope: CoroutineScope) {
+class Drive(private val ctx: Context, val store: Store, private val scope: CoroutineScope, private val alerts: Alerts) {
     val telemetry = Telemetry()
     fun now() = SystemClock.elapsedRealtime()
 
@@ -48,7 +53,7 @@ class Drive(private val ctx: Context, val store: Store, private val scope: Corou
     fun show(id: String) { visible.merge(id, 1, Int::plus) }
     fun hide(id: String) { visible.computeIfPresent(id) { _, n -> if (n <= 1) null else n - 1 } }
 
-    private val tripNeeds = setOf(S.SPEED, S.RPM, S.MAP, S.THROTTLE, S.COOLANT, S.KML)
+    private val tripNeeds = setOf(S.SPEED, S.RPM, S.MAP, S.THROTTLE, S.COOLANT, S.KML, S.VOLT)
     val engine = ObdEngine(telemetry, { visible.keys.toSet() }, { if (tripId != null || store.state.value.autoTrip) tripNeeds else emptySet() }, ::now)
     val obd: StateFlow<ObdState> = engine.state
 
@@ -68,6 +73,7 @@ class Drive(private val ctx: Context, val store: Store, private val scope: Corou
         val best = store.state.value.profile.best[r.key]?.seconds
         val rec = if (demo) best == null || r.seconds < best else store.recordAccel(r.copy(at = System.currentTimeMillis()))
         _accel.update { it + (r.key to AccelMark(r, rec, best?.let { b -> r.seconds - b })) }
+        if (rec && !demo) alerts.post(AlertKind.RECORD, "Novo recorde: ${AccelTimer.label(r.key)}", "%.2f s".format(Br, r.seconds) + (best?.let { ", %.2f s mais rápido que antes".format(Br, it - r.seconds) } ?: ""))
     }
 
     // ---- percurso ----
@@ -147,6 +153,7 @@ class Drive(private val ctx: Context, val store: Store, private val scope: Corou
             // Cada leitura nova da ECU alimenta o cronômetro no instante em que chega.
             telemetry.flow(S.SPEED).filterNotNull().collect { r -> accelTimer.feed(r.t, r.value) }
         }
+        launch { obd.map { it is ObdState.Online }.distinctUntilChanged().collectLatest { if (it) watchFaults() } }
         while (isActive) {
             runCatching {
                 val t = now()
@@ -164,10 +171,44 @@ class Drive(private val ctx: Context, val store: Store, private val scope: Corou
                     runner?.let { r -> onRace(r.feed(f.t, f.point, telemetry.fresh(S.V, t) ?: f.speed)) }
                 }
                 if (tick % 5 == 0) trip(t)
+                if (tick % 10 == 0) watchCar(t)
                 tick++
             }.onFailure { if (it is CancellationException) throw it; Log.e("GRID", "ciclo", it) }
             delay(100)
         }
+    }
+
+    // ---- vigia do carro ----
+    /** Lê os códigos ao conectar e de novo quando a luz ou a contagem mudam. Uma pergunta por minuto não pesa no painel. */
+    private suspend fun watchFaults() {
+        delay(6000)
+        var known: Pair<Boolean, Int>? = null; var checks = 0
+        while (true) {
+            try {
+                val st = engine.exclusive { Diagnostics.status(it) }
+                // A cada 10 min lê tudo: falha pendente não muda a contagem.
+                if (checks % 10 == 0 || st != null && st != known) engine.exclusive { Diagnostics.scan(it, engine.isCan) }.let { alerts.faults(it.codes, it.conclusive, demo) }
+                known = st ?: known; checks++
+            } catch (e: CancellationException) { throw e } catch (e: Exception) { Log.d("GRID", "falhas: ${e.message}") }
+            delay(60_000)
+        }
+    }
+
+    private var lowVoltSince = 0L
+    private fun watchCar(t: Long) {
+        if (demo) return
+        val hot = Sensors[S.COOLANT]!!.warnFrom!!
+        telemetry.fresh(S.COOLANT, t, 15_000)?.let { c ->
+            if (c >= hot) alerts.post(AlertKind.CAR, "Motor esquentando: ${c.toInt()} °C", "Pare em local seguro e desligue o motor. Não abra o reservatório quente.", "heat")
+            else if (c < hot - 8) alerts.resolve("heat")
+        }
+        val v = telemetry.fresh(S.VOLT, t, 15_000); val rpm = telemetry.fresh(S.RPM, t, 5000)
+        if (v != null && rpm != null && rpm > 1200) {
+            // Muitos Honda baixam o alternador para uns 12,5 V de propósito quando nada consome: só abaixo disso é defeito.
+            if (v >= 12.8) alerts.resolve("volt")
+            if (v >= 12.2) lowVoltSince = 0 else if (lowVoltSince == 0L) lowVoltSince = t
+            if (lowVoltSince != 0L && t - lowVoltSince > 30_000) alerts.post(AlertKind.CAR, "Bateria sem carga: ${"%.1f V".format(Br, v)}", "O motor está ligado e a bateria continua descarregando. Verifique o alternador e a correia.", "volt")
+        } else lowVoltSince = 0
     }
 
     internal fun addTrail(f: Fix) {
@@ -246,7 +287,10 @@ class Drive(private val ctx: Context, val store: Store, private val scope: Corou
         val r = s.last ?: return
         if (r.id == savedRun) return
         savedRun = r.id
-        if (!demo) store.saveRun(r)
+        if (demo) return
+        val name = raceRoute.value?.name ?: "Percurso"; val before = store.bestOf(r.routeId)
+        store.saveRun(r)
+        if (before == null || r.timeMs < before.timeMs) alerts.post(AlertKind.RECORD, "Melhor tempo em $name", lapTime(r.timeMs) + (before?.let { ", ${delta(r.timeMs - it.timeMs)} s em relação a ${it.driver}" } ?: ""))
     }
 
     fun startDraft() { synchronized(trail) { draftFrom = trail.size }; drafting.value = now() }

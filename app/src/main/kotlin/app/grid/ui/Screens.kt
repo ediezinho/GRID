@@ -14,6 +14,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
@@ -57,10 +58,11 @@ import kotlinx.coroutines.withContext
 import java.io.File
 
 enum class Screen(val title: String, val ico: Ico, val sub: String) {
+    PILOT("Piloto e amigos", Ico.USER, "Carro, recordes e comparação"), ALERTS("Alertas", Ico.BELL, "Falhas, avisos e recordes"),
     ROUTES("Percursos", Ico.ROUTE, "Crie, corra e bata tempos"), TRIPS("Trajetos", Ico.CHART, "Tudo que você já rodou"),
     FUEL("Combustível", Ico.FUEL, "Abastecimentos e gasto"), DIAG("Diagnóstico", Ico.WRENCH, "Códigos de falha da ECU"),
-    SENSORS("Sensores", Ico.LIST, "Todos os dados ao vivo"), PILOT("Piloto e amigos", Ico.USER, "Carro, recordes e comparação"),
-    PRESETS("Presets", Ico.SAVE, "Painéis salvos"), LINK("Conexão", Ico.BLUETOOTH, "Adaptador ELM327"), SETTINGS("Ajustes", Ico.SETTINGS, "Cor, tema, gravação"),
+    SENSORS("Sensores", Ico.LIST, "Todos os dados ao vivo"), 
+    PRESETS("Presets", Ico.SAVE, "Painéis salvos"), LINK("Conexão", Ico.BLUETOOTH, "Leitor OBD2"), SETTINGS("Ajustes", Ico.SETTINGS, "Cor, tema, gravação"),
 }
 
 @Composable
@@ -83,7 +85,8 @@ private fun Scroll(content: @Composable ColumnScope.() -> Unit) = Box(Modifier.f
 fun MenuScreen(onBack: () -> Unit, go: (Screen) -> Unit) = Frame("Menu", onBack) {
     val c = LocalColors.current
     LazyVerticalGrid(GridCells.Adaptive(210.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 20.dp)) {
-        items(Screen.entries) { s ->
+        item(span = { GridItemSpan(maxLineSpan) }) { PlayerCard(onClick = { go(Screen.PILOT) }) }
+        items(Screen.entries - Screen.PILOT) { s ->
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.card).clickable { go(s) }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(s.ico, 26.dp, c.accentText); Column(Modifier.padding(start = 14.dp)) { Text(s.title, fontWeight = FontWeight.SemiBold, fontSize = 16.sp); Dim(s.sub) }
             }
@@ -104,21 +107,21 @@ fun LinkScreen(onBack: () -> Unit) = Frame("Conexão", onBack) {
     val g = LocalGraph.current; val c = LocalColors.current; val ctx = LocalContext.current
     val s by g.store.state.collectAsState(); val obd by g.drive.obd.collectAsState(); val rate by g.drive.engine.rate.collectAsState()
     var granted by remember { mutableStateOf(Scanner.permissions.all { androidx.core.content.ContextCompat.checkSelfPermission(ctx, it) == 0 }) }
-    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { r -> granted = r.values.all { it }; app.grid.drive.DriveService.start(ctx) }
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { r -> granted = r.values.all { it }; g.drive.start() }
     var found by remember { mutableStateOf<List<Found>>(emptyList()) }
     var wifi by remember { mutableStateOf(false) }
     LaunchedEffect(granted) { if (granted) Scanner.scan(ctx).collect { found = it } }
-    fun use(a: Adapter) { g.store.update { it.copy(adapter = a, protocol = null) }; g.drive.reconnect(); app.grid.drive.DriveService.start(ctx) }
-    if (wifi) { Prompt("Adaptador Wi-Fi", "Endereço e porta", "192.168.0.10:35000", "Conectar", { wifi = false }) { use(Adapter(LinkKind.WIFI, it, "OBD Wi-Fi")) } }
+    fun use(a: Adapter) { g.store.update { it.copy(adapter = a, protocol = null) }; g.drive.reconnect(); g.drive.start() }
+    if (wifi) { Prompt("Leitor Wi-Fi", "Endereço e porta", "192.168.0.10:35000", "Conectar", { wifi = false }) { use(Adapter(LinkKind.WIFI, it, "OBD Wi-Fi")) } }
     Scroll {
         Panel {
             val st = obd
             val (t, d) = when (st) {
                 is ObdState.Online -> "Conectado ao carro" to "${st.adapter} · ${st.protocol} · ${st.supported.size} sensores · ${num(rate, 1)} leituras/s"
-                is ObdState.WaitingEcu -> "Adaptador ok, ECU em silêncio" to "Ligue a chave na posição II. O GRID tenta de novo sozinho."
+                is ObdState.WaitingEcu -> "Leitor ok, ECU em silêncio" to "Ligue a chave na posição II. O GRID tenta de novo sozinho."
                 is ObdState.Connecting -> st.step to "A primeira conexão pode levar uns 20 segundos em carros mais antigos."
                 is ObdState.Failed -> st.message to "Nova tentativa em ${st.retryInMs / 1000} s"
-                ObdState.Idle -> "Sem adaptador" to "Escolha abaixo. Sem ele, o GRID usa só GPS e força G."
+                ObdState.Idle -> "Sem leitor" to "Escolha abaixo. Sem ele, o GRID usa só GPS e força G."
             }
             Text(t, fontWeight = FontWeight.Bold, fontSize = 18.sp, color = if (st is ObdState.Failed) c.warn else c.text); Dim(d)
             if (s.adapter != null) Row(Modifier.padding(top = 10.dp), Arrangement.spacedBy(8.dp)) {
@@ -126,11 +129,11 @@ fun LinkScreen(onBack: () -> Unit) = Frame("Conexão", onBack) {
                 Action("Desconectar", { g.store.update { it.copy(adapter = null) }; g.drive.disconnect() }, primary = false)
             }
         }
-        if (!granted) Panel { Text("O GRID precisa do Bluetooth para falar com o adaptador."); Spacer(Modifier.height(10.dp)); Action("Permitir Bluetooth", { ask.launch(Scanner.permissions) }) }
+        if (!granted) Panel { Text("O GRID precisa do Bluetooth para falar com o leitor."); Spacer(Modifier.height(10.dp)); Action("Permitir Bluetooth", { ask.launch(Scanner.permissions) }) }
         else {
             Heading("Aparelhos por perto")
-            if (found.isEmpty()) Dim("Procurando. Deixe o adaptador no conector com a chave ligada. Se pedir senha, tente 1234 ou 0000.", size = 14)
-            Panel(pad = 6.dp) { found.forEach { f ->
+            if (found.isEmpty()) Dim("Procurando. Deixe o leitor no conector com a chave ligada. Se pedir senha, tente 1234 ou 0000.", size = 14)
+            else Panel(pad = 6.dp) { found.forEach { f ->
                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { use(f.adapter) }.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Ico.BLUETOOTH, 22.dp, if (f.likely) c.accentText else c.dim)
                     Column(Modifier.weight(1f).padding(horizontal = 12.dp)) { Text(f.adapter.name, fontWeight = FontWeight.SemiBold); Dim(f.adapter.kind.label + if (f.paired) " · pareado" else "") }
@@ -139,10 +142,10 @@ fun LinkScreen(onBack: () -> Unit) = Frame("Conexão", onBack) {
             } }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Action("Adaptador Wi-Fi", { wifi = true }, icon = Ico.WIFI, primary = false)
+            Action("Leitor Wi-Fi", { wifi = true }, icon = Ico.WIFI, primary = false)
             Action("Demonstração", { use(Adapter(LinkKind.DEMO, "demo", "Demonstração")) }, icon = Ico.PLAY, primary = false)
         }
-        Dim("A demonstração usa um carro simulado. Ela não mexe nos seus recordes. O ELM327 atende um aparelho por vez: se a multimídia estiver conectada, o celular não consegue, e vice-versa.")
+        Dim("A demonstração usa um carro simulado. Ela não mexe nos seus recordes. O leitor OBD2 atende um aparelho por vez: se a multimídia estiver conectada, o celular não consegue, e vice-versa.")
     }
 }
 
@@ -194,7 +197,8 @@ fun DiagScreen(onBack: () -> Unit) = Frame("Diagnóstico", onBack) {
     var rep by remember { mutableStateOf<DiagnosticReport?>(null) }; var busy by remember { mutableStateOf(false) }; var msg by remember { mutableStateOf<String?>(null) }; var ask by remember { mutableStateOf(false) }
     val online = obd as? ObdState.Online
     fun read() { if (busy || online == null) return; busy = true; msg = null; scope.launch {
-        try { rep = withContext(Dispatchers.Default) { g.drive.engine.exclusive { Diagnostics.read(it, g.drive.engine.isCan, online.supported) } } }
+        try { rep = withContext(Dispatchers.Default) { g.drive.engine.exclusive { Diagnostics.read(it, g.drive.engine.isCan, online.supported) } }.also { r ->
+            g.alerts.faults(r.codes.filter { it.kind != DtcKind.PERMANENT }.distinctBy { it.code }, !r.milOn || r.codes.any { it.kind == DtcKind.STORED }, g.drive.demo) } }
         catch (e: Exception) { msg = if (e is ElmException) e.message else "A leitura falhou" } finally { busy = false }
     } }
     LaunchedEffect(online != null) { if (online != null && rep == null) read() }
@@ -205,7 +209,7 @@ fun DiagScreen(onBack: () -> Unit) = Frame("Diagnóstico", onBack) {
         }
     }
     Scroll {
-        if (online == null) { Empty(Ico.WRENCH, "Sem contato com a ECU", "Conecte o adaptador e ligue a chave para ler os códigos"); return@Scroll }
+        if (online == null) { Empty(Ico.WRENCH, "Sem contato com a ECU", "Conecte o leitor e ligue a chave para ler os códigos"); return@Scroll }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Action(if (rep == null) "Ler códigos" else "Ler de novo", ::read, icon = Ico.REFRESH, enabled = !busy)
             if (rep?.codes?.isNotEmpty() == true) Action("Apagar", { ask = true }, icon = Ico.TRASH, danger = true, enabled = !busy)
@@ -396,7 +400,7 @@ private fun ImportButton(onMsg: (String) -> Unit) {
 suspend fun importUri(ctx: Context, g: app.grid.Graph, uri: Uri): String = withContext(Dispatchers.IO) {
     try {
         val b = ctx.contentResolver.openInputStream(uri)?.use { i -> val o = java.io.ByteArrayOutputStream(); val buf = ByteArray(65536); while (o.size() < 8_000_000) { val n = i.read(buf); if (n < 0) break; o.write(buf, 0, n) }; o.toByteArray() } ?: return@withContext "Não foi possível abrir o arquivo"
-        g.store.import(b.decodeToString())
+        g.store.import(b.decodeToString(), g.alerts)
     } catch (e: IllegalArgumentException) { e.message ?: "Arquivo inválido" } catch (e: Exception) { "Não foi possível abrir o arquivo" }
 }
 
@@ -478,17 +482,12 @@ fun PilotScreen(onBack: () -> Unit) {
     versus?.let { f -> Sheet("Você e ${f.profile.name}", { versus = null }) { Versus(p, f.profile); Action("Remover amigo", { g.store.update { x -> x.copy(friends = x.friends.filterNot { it.profile.id == f.profile.id }) }; versus = null }, primary = false) } }
     Frame("Piloto e amigos", onBack, { ImportButton { note = it }; Tap(Ico.SHARE, "Enviar meu cartão", { shareText(ctx, "Piloto ${p.name}", g.store.exportProfile()) }) }) { Scroll {
         note?.let { Text(it, color = c.accentText) }
-        Panel {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Ico.CAR, 40.dp, c.accentText); Column(Modifier.weight(1f).padding(horizontal = 14.dp)) { Text(p.name.ifBlank { "Seu nome" }, fontWeight = FontWeight.Bold, fontSize = 22.sp); Text("${p.car.title} · ${p.car.powerCv} cv", color = c.dim) }
-                Action("Editar", { edit = true }, primary = false)
-            }
-            Spacer(Modifier.height(16.dp)); Row { Stat("0 a 100", p.best["0-100"]?.let { num(it.seconds, 1) } ?: "--", Modifier.weight(1f), "s", c.accentText); Stat("Máxima", if (p.topSpeed > 0) num(p.topSpeed, 0) else "--", Modifier.weight(1f), "km/h", c.accentText); Stat("Rodados", num(p.totalKm, 0), Modifier.weight(1f), "km") }
-        }
+        PlayerCard()
+        Action("Editar piloto e carro", { edit = true }, icon = Ico.CAR, primary = false)
         if (p.best.isNotEmpty()) Panel { Heading("Melhores marcas"); AccelTimer.keys.mapNotNull { p.best[it] }.forEach { a -> Row(Modifier.fillMaxWidth().padding(vertical = 6.dp)) { Text(AccelTimer.label(a.key), Modifier.weight(1f), color = c.dim); Dim(date(a.at) + "   "); Text("${num(a.seconds, 2)} s", fontWeight = FontWeight.Bold) } } }
         Heading("Amigos")
         if (s.friends.isEmpty()) Dim("Troquem cartões: toque em enviar aqui em cima e mande o arquivo pelo WhatsApp. Quando seu amigo abrir no GRID, vocês comparam tempos, e os percursos dele viram fantasma para você.", size = 14)
-        s.friends.forEach { f -> Panel(onClick = { versus = f }) { Row(verticalAlignment = Alignment.CenterVertically) { Icon(Ico.USER, 26.dp, c.accentText); Column(Modifier.weight(1f).padding(horizontal = 12.dp)) { Text(f.profile.name, fontWeight = FontWeight.Bold); Dim("${f.profile.car.title} · ${f.profile.car.powerCv} cv") }; Stat("0 a 100", f.profile.best["0-100"]?.let { num(it.seconds, 1) } ?: "--", unit = "s") } } }
+        s.friends.forEach { f -> Panel(onClick = { versus = f }) { Row(verticalAlignment = Alignment.CenterVertically) { Avatar(f.profile.name); Column(Modifier.weight(1f).padding(horizontal = 12.dp)) { Text(f.profile.name, fontWeight = FontWeight.Bold); Dim("${f.profile.car.title} · ${f.profile.car.powerCv} cv") }; Stat("0 a 100", f.profile.best["0-100"]?.let { num(it.seconds, 1) } ?: "--", unit = "s") } } }
     } }
 }
 
@@ -558,6 +557,12 @@ fun SettingsScreen(onBack: () -> Unit) = Frame("Ajustes", onBack) {
             Toggle("Manter a tela ligada", null, s.keepScreenOn) { v -> g.store.update { it.copy(keepScreenOn = v) } }
             Toggle("Espelhar para o para-brisa", "Deite o celular no painel à noite e leia pelo reflexo", s.mirrorHud) { v -> g.store.update { it.copy(mirrorHud = v) } }
             Row(verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text("Zerar força G"); Dim("Com o carro parado e o aparelho fixo") }; Action("Zerar", { g.drive.gmeter.calibrate(); msg = "Força G zerada" }, primary = false) }
+        }
+        Panel {
+            Heading("Notificações")
+            Toggle("Amigos e desafios", "Amigo novo ou alguém que bateu o seu tempo", s.notifyFriends) { v -> g.store.update { it.copy(notifyFriends = v) } }
+            Toggle("Problemas no carro", "Falha nova na ECU, motor quente ou bateria sem carga", s.notifyCar) { v -> g.store.update { it.copy(notifyCar = v) } }
+            Dim("Tudo fica guardado em Alertas, mesmo desligado aqui. Com um trajeto em andamento e outro app na frente, o Android exige um aviso silencioso do GRID enquanto ele lê o carro.")
         }
         Panel {
             Heading("Câmera")

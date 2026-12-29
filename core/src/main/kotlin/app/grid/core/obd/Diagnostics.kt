@@ -42,6 +42,19 @@ object Diagnostics {
         return (d[0] and 0x80 != 0) to list
     }
 
+    /** codes vazio com conclusive falso quer dizer "não deu para saber", e não "sem falhas". */
+    data class Scan(val milOn: Boolean, val codes: List<Dtc>, val conclusive: Boolean)
+
+    /** Só a luz e a contagem: uma pergunta, para vigiar a ECU sem atrapalhar o painel. */
+    suspend fun status(c: ElmClient): Pair<Boolean, Int>? = ObdParser.data(c.send("0101", 4000), 0x41, 0x01)?.takeIf { it.isNotEmpty() }?.let { (it[0] and 0x80 != 0) to (it[0] and 0x7F) }
+
+    suspend fun scan(c: ElmClient, isCan: Boolean): Scan {
+        val st = status(c)
+        val stored = parseDtcs(c.send("03", 6000), 3, isCan).map { Dtc(it, DtcKind.STORED) }
+        val pending = parseDtcs(c.send("07", 6000), 7, isCan).map { Dtc(it, DtcKind.PENDING) }
+        return Scan(st?.first ?: false, (stored + pending).distinctBy { it.code }, st != null && (st.second == 0 || stored.isNotEmpty()))
+    }
+
     suspend fun read(c: ElmClient, isCan: Boolean, supported: Set<Int>): DiagnosticReport {
         val (mil, mons) = ObdParser.data(c.send("0101", 4000), 0x41, 0x01)?.let(::parseMonitors) ?: (false to emptyList())
         val stored = parseDtcs(c.send("03", 6000), 3, isCan).map { Dtc(it, DtcKind.STORED) }

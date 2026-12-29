@@ -2,12 +2,15 @@ package app.grid.data
 
 import android.content.Context
 import android.util.Log
+import app.grid.alert.Alerts
 import app.grid.core.dash.Defaults
 import app.grid.core.model.*
 import app.grid.core.obd.Sensors
 import app.grid.core.race.Route
 import app.grid.core.race.Run
 import app.grid.core.telemetry.AccelResult
+import app.grid.ui.delta
+import app.grid.ui.lapTime
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
@@ -115,6 +118,8 @@ class Store(context: Context, private val scope: CoroutineScope) {
     }
     fun saveRun(r: Run) { runs.update { l -> (l.filterNot { it.id == r.id } + r).sortedBy { it.timeMs } }; io { File(runsDir, "${safe(r.id)}.json").writeAtomic(GridJson.encodeToString(r)) } }
 
+    fun bestOf(routeId: String): Run? = runs.value.filter { it.routeId == routeId }.minByOrNull { it.timeMs }
+
     // ---- trajetos ----
     fun tripFile(id: String) = File(tripsDir, "${safe(id)}.csv")
     fun tripPoints(id: String): List<TripPoint> = runCatching { tripFile(id).useLines { l -> l.mapNotNull(TripPoint::decode).toList() } }.getOrDefault(emptyList())
@@ -151,17 +156,24 @@ class Store(context: Context, private val scope: CoroutineScope) {
     fun exportRoute(r: Route) = GridJson.encodeToString(ShareFile(from = _state.value.profile, route = r, runs = runs.value.filter { it.routeId == r.id }.take(20)))
 
     /** Importa um .grid. O conteúdo vem de fora: valida tamanho e formato antes de guardar. */
-    fun import(text: String): String {
+    fun import(text: String, alerts: Alerts? = null): String {
         require(text.length < 8_000_000) { "Arquivo grande demais" }
         val f = runCatching { GridJson.decodeFromString<ShareFile>(text) }.getOrElse { throw IllegalArgumentException("Este arquivo não é do GRID") }
         val name = f.from.name.ifBlank { "Piloto" }.take(40)
-        if (f.from.id != _state.value.profile.id) update { s ->
+        val me = _state.value.profile; val friend = f.from.id != me.id
+        if (friend && me.id.isNotEmpty() && _state.value.friends.none { it.profile.id == f.from.id }) alerts?.post(AlertKind.FRIEND, "$name entrou na sua lista", "${f.from.car.title.take(60)}. Compare seus tempos em Piloto e amigos.")
+        if (friend) update { s ->
             s.copy(friends = s.friends.filterNot { it.profile.id == f.from.id } + Friend(f.from.copy(name = name), System.currentTimeMillis()))
         }
         val r = f.route ?: return "$name agora está nos seus amigos"
         require(r.points.size in 2..20_000 && r.points.all { it.lat in -90.0..90.0 && it.lon in -180.0..180.0 }) { "Percurso inválido" }
         saveRoute(r.copy(name = r.name.take(60)))
-        f.runs.filter { it.routeId == r.id && it.dist.size == it.time.size && it.dist.size == it.speed.size && it.dist.size > 1 && it.timeMs > 0 }.take(50).forEach(::saveRun)
+        val myName = me.name.ifBlank { "Eu" }
+        val mine = runs.value.filter { it.routeId == r.id && it.driver == myName }.minByOrNull { it.timeMs }
+        val valid = f.runs.filter { it.routeId == r.id && it.dist.size == it.time.size && it.dist.size == it.speed.size && it.dist.size > 1 && it.timeMs > 0 }.take(50)
+        valid.forEach(::saveRun)
+        val rival = valid.filter { it.driver != myName }.minByOrNull { it.timeMs }
+        if (friend && mine != null && rival != null && rival.timeMs < mine.timeMs) alerts?.post(AlertKind.FRIEND, "${rival.driver.take(40)} bateu seu tempo", "${r.name.take(60)}: ${lapTime(rival.timeMs)}, ${delta(rival.timeMs - mine.timeMs)} s em relação ao seu ${lapTime(mine.timeMs)}", "beat:${rival.id}")
         return "Percurso \"${r.name.take(60)}\" de $name importado"
     }
 }

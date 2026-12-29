@@ -52,7 +52,7 @@ abstract class StreamTransport : ElmTransport {
 
     override suspend fun write(data: ByteArray) = withContext(Dispatchers.IO) {
         val o = out ?: throw ElmException("Sem conexão")
-        try { o.write(data); o.flush() } catch (e: Exception) { throw ElmException("Conexão com o adaptador perdida") }
+        try { o.write(data); o.flush() } catch (e: Exception) { throw ElmException("Conexão com o leitor perdida") }
     }
 }
 
@@ -103,7 +103,7 @@ class WifiTransport(private val ctx: Context, private val a: Adapter) : StreamTr
             s.tcpNoDelay = true
             s.connect(InetSocketAddress(host, port), 6000)
             attach(s.getInputStream(), s.getOutputStream())
-        } catch (e: Exception) { throw ElmException("Sem resposta em $host:$port. Conecte ao Wi-Fi do adaptador") }
+        } catch (e: Exception) { throw ElmException("Sem resposta em $host:$port. Conecte ao Wi-Fi do leitor") }
     }
 
     override fun close() { runCatching { socket?.close() }; incoming.close() }

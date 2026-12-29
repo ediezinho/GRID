@@ -82,8 +82,10 @@ fun Icon(i: Ico, size: Dp, tint: Color = LocalColors.current.text, label: String
     }
 }
 
+val LogoRed = Color(0xFFF2141E)
+
 @Composable
-fun Logo(height: Dp, color: Color = LocalColors.current.text, accent: Color = LocalColors.current.accent) {
+fun Logo(height: Dp, color: Color = LocalColors.current.text, accent: Color = LogoRed) {
     val ps = remember { LogoPath.letters.map { PathParser().parsePathString(it).toPath() } }
     Canvas(Modifier.size(height * LogoPath.WIDTH / 100f, height).semantics { contentDescription = "GRID" }) {
         val k = size.height / 100f

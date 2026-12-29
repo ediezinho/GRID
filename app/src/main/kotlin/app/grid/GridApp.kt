@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import android.os.Process
 import android.util.Log
+import app.grid.alert.Alerts
 import app.grid.camera.CameraHub
 import app.grid.data.Store
 import app.grid.drive.Drive
@@ -21,7 +22,12 @@ class Graph(val app: Context, tiles: TileStore? = null) {
     private val guard = CoroutineExceptionHandler { _, e -> Log.e("GRID", "tarefa falhou", e); CrashLog.write(app, e, fatal = false) }
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + guard)
     val store = Store(app, scope)
-    val drive = Drive(app, store, scope)
+    /** Tela do celular ou da multimídia com o GRID na frente. */
+    @Volatile var onScreen = false
+    /** Há uma sessão do Android Auto aberta. */
+    @Volatile var inCar = false
+    val alerts = Alerts(app, store, scope) { onScreen }
+    val drive = Drive(app, store, scope, alerts)
     val tiles = tiles ?: TileStore(File(app.filesDir, "tiles"))
     val camera = CameraHub(app, store, scope)
 }

@@ -22,17 +22,21 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.*
+import androidx.compose.ui.graphics.toArgb
 import androidx.core.content.ContextCompat
+import androidx.core.graphics.drawable.toDrawable
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.lifecycleScope
 import app.grid.core.geo.Geo
+import app.grid.core.model.AlertKind
 import app.grid.core.model.ThemeMode
 import app.grid.core.model.TripMeta
 import app.grid.core.race.Route
 import app.grid.drive.DriveService
 import app.grid.ui.*
+import app.grid.update.UpdateState
 import app.grid.update.Updater
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
@@ -42,7 +46,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
-    private val ask = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { DriveService.start(this) }
+    private val ask = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { GridApp.graph.drive.start() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -52,8 +56,9 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch { g.store.state.map { it.keepScreenOn }.distinctUntilChanged().collect { on -> if (on) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) } }
         // Grava em vídeo só com o app aberto: o Android não deixa iniciar a câmera em segundo plano.
         lifecycleScope.launch { combine(g.drive.tripFlow, g.store.state.map { it.autoRecord to it.recordCamera }.distinctUntilChanged()) { t, (a, c) -> Triple(t != null, a, c) }.collectLatest { (trip, auto, cam) ->
-            if (auto && trip && !g.drive.demo) { g.camera.startRecording(cam); delay(500); DriveService.start(this@MainActivity) } else if (auto && !trip && g.camera.recording.value) g.camera.stopRecording()
+            if (auto && trip && !g.drive.demo) { g.camera.startRecording(cam) } else if (auto && !trip && g.camera.recording.value) g.camera.stopRecording()
         } }
+        lifecycleScope.launch { Updater.state.collect { u -> if (u is UpdateState.Available) g.alerts.post(AlertKind.APP, "Versão ${u.info.version} do GRID", "Toque para baixar em Ajustes", "update:${u.info.version}") } }
         val need = buildList {
             add(Manifest.permission.ACCESS_FINE_LOCATION); add(Manifest.permission.ACCESS_COARSE_LOCATION)
             if (Build.VERSION.SDK_INT >= 31) { add(Manifest.permission.BLUETOOTH_CONNECT); add(Manifest.permission.BLUETOOTH_SCAN) }
@@ -63,9 +68,15 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) { Updater.check(this, g.scope, silent = true); g.scope.launch { g.tiles.trim() }; receive(intent) }
     }
 
-    override fun onStart() { super.onStart(); DriveService.start(this) }
+    // Com o GRID na frente ele lê direto, sem serviço e sem notificação. O serviço só assume quando outro app entra na frente.
+    override fun onStart() { super.onStart(); GridApp.graph.run { onScreen = true; drive.start() } }
+    override fun onPause() { if (!isChangingConfigurations) DriveService.keepAlive(this); super.onPause() }
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); receive(intent) }
-    override fun onStop() { GridApp.graph.store.flush(); super.onStop() }
+    override fun onStop() {
+        val g = GridApp.graph; g.store.flush()
+        if (!isChangingConfigurations) { g.onScreen = false; if (g.inCar || DriveService.busy(g) || DriveService.arriving(g)) DriveService.keepAlive(this) else g.drive.stop() }
+        super.onStop()
+    }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
@@ -83,18 +94,22 @@ class MainActivity : ComponentActivity() {
     }
 
     val imported = mutableStateOf<String?>(null)
-    private fun receive(i: Intent?) { val u = i?.takeIf { it.action == Intent.ACTION_VIEW }?.data ?: return; lifecycleScope.launch { imported.value = importUri(this@MainActivity, GridApp.graph, u) } }
+    private val openAlerts = mutableStateOf(false)
+    private fun receive(i: Intent?) { if (i?.getStringExtra(OPEN) == ALERTS) { i.removeExtra(OPEN); openAlerts.value = true }; val u = i?.takeIf { it.action == Intent.ACTION_VIEW }?.data ?: return; lifecycleScope.launch { imported.value = importUri(this@MainActivity, GridApp.graph, u) } }
 
     @Composable
     private fun App(g: Graph) {
         val s by g.store.state.collectAsState()
         val dark = darkFor(g, s.theme, isSystemInDarkTheme())
-        LaunchedEffect(dark) { WindowCompat.getInsetsController(window, window.decorView).apply { isAppearanceLightStatusBars = !dark; isAppearanceLightNavigationBars = !dark } }
+        // O fundo da janela segue o tema: aparece por um instante quando o teclado ou a divisão de tela mudam o tamanho.
+        LaunchedEffect(dark) { window.setBackgroundDrawable(gridColors(androidx.compose.ui.graphics.Color.White, dark).bg.toArgb().toDrawable()); WindowCompat.getInsetsController(window, window.decorView).apply { isAppearanceLightStatusBars = !dark; isAppearanceLightNavigationBars = !dark } }
         GridTheme(g, s.accent, dark) {
-            Root(g)
+            Root(g, openAlerts.value) { openAlerts.value = false }
             imported.value?.let { m -> Sheet("Importado", { imported.value = null }) { androidx.compose.material3.Text(m) } }
         }
     }
+
+    companion object { const val OPEN = "abrir"; const val ALERTS = "alertas" }
 }
 
 /** Resolve o tema. system é o modo noturno do aparelho (multimídia) ou do carro (Android Auto, que segue o farol). */
@@ -110,18 +125,20 @@ fun darkFor(g: Graph, mode: ThemeMode, system: Boolean): Boolean {
 private sealed interface Nav { data object Home : Nav; data object Menu : Nav; data class To(val s: Screen) : Nav; data class Trip(val t: TripMeta) : Nav; data class Course(val r: Route) : Nav }
 
 @Composable
-fun Root(g: Graph) {
+fun Root(g: Graph, openAlerts: Boolean = false, onAlerts: () -> Unit = {}) {
     val stack = remember { mutableStateListOf<Nav>(Nav.Home) }
     val s by g.store.state.collectAsState()
-    val pager = rememberPagerState { g.store.state.value.pages.size }
+    // Lê o mesmo valor que desenha as páginas: contagem e conteúdo mudam juntos, nunca um antes do outro.
+    val pager = rememberPagerState { s.pages.size }
     fun back() { if (stack.size > 1) stack.removeAt(stack.lastIndex) }
     BackHandler(stack.size > 1) { back() }
+    LaunchedEffect(openAlerts) { if (openAlerts) { if (stack.last() != Nav.To(Screen.ALERTS)) stack += Nav.To(Screen.ALERTS); onAlerts() } }
     AnimatedContent(stack.last(), transitionSpec = {
         val fwd = if (initialState == Nav.Home || targetState !is Nav.Home && targetState != Nav.Menu) 1 else -1
         (slideInHorizontally(tween(220)) { it / 8 * fwd } + fadeIn(tween(180))) togetherWith (slideOutHorizontally(tween(180)) { -it / 10 * fwd } + fadeOut(tween(120)))
     }, label = "nav") { n ->
         when (n) {
-            Nav.Home -> Dashboard(pager, { stack += Nav.Menu }, { stack += Nav.To(Screen.LINK) }, hud = s.mirrorHud)
+            Nav.Home -> Dashboard(pager, { stack += Nav.Menu }, { stack += Nav.To(Screen.LINK) }, onAlerts = { stack += Nav.To(Screen.ALERTS) }, hud = s.mirrorHud)
             Nav.Menu -> MenuScreen(::back) { stack += Nav.To(it) }
             is Nav.Trip -> TripScreen(n.t, ::back)
             is Nav.Course -> RouteScreen(n.r, ::back) { while (stack.size > 1) stack.removeAt(stack.lastIndex) }
@@ -129,6 +146,7 @@ fun Root(g: Graph) {
                 Screen.ROUTES -> RoutesScreen(::back) { stack += Nav.Course(it) }; Screen.TRIPS -> TripsScreen(::back) { stack += Nav.Trip(it) }
                 Screen.FUEL -> FuelScreen(::back); Screen.DIAG -> DiagScreen(::back); Screen.SENSORS -> SensorsScreen(::back); Screen.PILOT -> PilotScreen(::back)
                 Screen.PRESETS -> PresetsScreen(::back); Screen.LINK -> LinkScreen(::back); Screen.SETTINGS -> SettingsScreen(::back)
+                Screen.ALERTS -> AlertsScreen(::back) { stack += Nav.To(it) }
             }
         }
     }
