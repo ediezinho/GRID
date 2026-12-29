@@ -69,8 +69,14 @@ class MainActivity : ComponentActivity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        // Tela cheia de verdade, menos em janela dividida (lado a lado com o Spotify na multimídia).
-        if (hasFocus) WindowCompat.getInsetsController(window, window.decorView).apply {
+        if (hasFocus) bars()
+    }
+
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) { super.onConfigurationChanged(newConfig); bars() }
+
+    /** Tela cheia de verdade, menos em janela dividida (lado a lado com o Spotify na multimídia). */
+    private fun bars() {
+        WindowCompat.getInsetsController(window, window.decorView).apply {
             systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             if (isInMultiWindowMode) show(WindowInsetsCompat.Type.systemBars()) else hide(WindowInsetsCompat.Type.systemBars())
         }
@@ -82,7 +88,9 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun App(g: Graph) {
         val s by g.store.state.collectAsState()
-        GridTheme(g, s.accent, darkFor(g, s.theme, isSystemInDarkTheme())) {
+        val dark = darkFor(g, s.theme, isSystemInDarkTheme())
+        LaunchedEffect(dark) { WindowCompat.getInsetsController(window, window.decorView).apply { isAppearanceLightStatusBars = !dark; isAppearanceLightNavigationBars = !dark } }
+        GridTheme(g, s.accent, dark) {
             Root(g)
             imported.value?.let { m -> Sheet("Importado", { imported.value = null }) { androidx.compose.material3.Text(m) } }
         }

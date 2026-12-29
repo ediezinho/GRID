@@ -61,7 +61,7 @@ fun Dashboard(pager: PagerState, onMenu: () -> Unit, onConnect: () -> Unit, car:
         state.pages.flatMap { p -> GridPacker.split(p.cards, shape, rows).mapIndexed { i, l -> p.copy(id = "${p.id}#$i", cards = l) } }
     }
     SideEffect { onPages(pages.size) }
-    Column(Modifier.fillMaxSize().background(c.bg).then(if (hud) Modifier.graphicsLayer { scaleX = -1f } else Modifier)) {
+    Column(Modifier.fillMaxSize().background(c.bg).then(if (car) Modifier else Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))).then(if (hud) Modifier.graphicsLayer { scaleX = -1f } else Modifier)) {
         if (!car) Header(pages.getOrNull(pager.currentPage)?.name ?: "", edit, onMenu, onConnect, { edit = !edit }, { pageMenu = true })
         HorizontalPager(pager, Modifier.weight(1f), key = { pages.getOrNull(it)?.id ?: it }, beyondViewportPageCount = 0, userScrollEnabled = !edit) { i ->
             pages.getOrNull(i)?.let { p -> Page(p, edit, shape, if (car) null else { cardId -> menu = p.id to cardId }, { adding = p.id }) }
