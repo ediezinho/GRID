@@ -14,6 +14,7 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
@@ -63,7 +64,9 @@ fun Dashboard(pager: PagerState, onMenu: () -> Unit, onConnect: () -> Unit, car:
     SideEffect { onPages(pages.size) }
     Column(Modifier.fillMaxSize().background(c.bg).then(if (car) Modifier else Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))).then(if (hud) Modifier.graphicsLayer { scaleX = -1f } else Modifier)) {
         if (!car) Header(pages.getOrNull(pager.currentPage)?.name ?: "", edit, onMenu, onConnect, { edit = !edit }, { pageMenu = true })
-        HorizontalPager(pager, Modifier.weight(1f), key = { pages.getOrNull(it)?.id ?: it }, beyondViewportPageCount = 0, userScrollEnabled = !edit) { i ->
+        HorizontalPager(pager, Modifier.weight(1f), key = { pages.getOrNull(it)?.id ?: it }, beyondViewportPageCount = 0, userScrollEnabled = !edit,
+            // Com o carro andando o gesto sai curto: 15% da tela já troca de página.
+            flingBehavior = PagerDefaults.flingBehavior(pager, snapPositionalThreshold = 0.15f)) { i ->
             pages.getOrNull(i)?.let { p -> Page(p, edit, shape, if (car) null else { cardId -> menu = p.id to cardId }, { adding = p.id }) }
         }
         if (pages.size > 1) Row(Modifier.fillMaxWidth().padding(bottom = 6.dp, top = 1.dp), Arrangement.Center) {

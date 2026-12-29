@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ApplicationProvider
 import app.grid.core.dash.Defaults
 import app.grid.core.geo.Geo
@@ -100,6 +101,23 @@ class ScreensTest {
 
     @Test fun trajetoGraficos() { val m = trip(); shot("24_graficos") { val p = androidx.compose.runtime.remember { g.store.tripPoints(m.id) }; Frame("Gráficos", {}) { TripCharts(p, 70) {} } } }
     @Test @Config(qualifiers = "w411dp-h891dp-port-xhdpi") fun editar() { val c = g.store.state.value.pages[0].cards[0]; shot("25_editor") { CardEditor("p1", c) {} } }
+
+    /** Gesto de verdade, com leituras chegando no meio: a página tem que passar e voltar. */
+    @Test fun paginasPassamComODedo() {
+        lateinit var pager: androidx.compose.foundation.pager.PagerState
+        rule.mainClock.autoAdvance = false
+        rule.setContent { GridTheme(g, 0xFF00D5C0, true) { pager = rememberPagerState(0) { g.store.state.value.pages.size }; Dashboard(pager, {}, {}) } }
+        rule.mainClock.advanceTimeBy(600)
+        fun drag(from: Float, to: Float) {
+            val root = rule.onAllNodes(androidx.compose.ui.test.isRoot())[0]
+            root.performTouchInput { down(androidx.compose.ui.geometry.Offset(from, 300f)) }
+            for (i in 1..12) { g.drive.telemetry.publish(S.RPM, 1000.0 + i * 300, g.drive.now()); root.performTouchInput { moveTo(androidx.compose.ui.geometry.Offset(from + (to - from) * i / 12, 300f), 40) }; rule.mainClock.advanceTimeBy(40) }
+            root.performTouchInput { up() }; rule.mainClock.advanceTimeBy(1500)
+        }
+        drag(500f, 60f); kotlin.test.assertEquals(1, pager.currentPage, "arrasto pelo velocímetro")
+        drag(300f, 520f); kotlin.test.assertEquals(0, pager.currentPage, "volta")
+        drag(900f, 460f); kotlin.test.assertEquals(1, pager.currentPage, "arrasto pelo minimapa")
+    }
 
     @Test fun androidAutoDesenhaEmQualquerFormato() {
         GridApp.graph = g
