@@ -63,7 +63,7 @@ fun ShareScreen(trips: List<TripMeta>, first: Piece = Piece.MAP, onBack: () -> U
 
     val one = trips.singleOrNull(); val at = trips.first().startedAt
     var title by remember { mutableStateOf(one?.title() ?: TripLog.longDate(at)) }
-    val subtitle = listOfNotNull(TripLog.longDate(at).takeIf { look.showDate && one != null }, state.profile.car.title.takeIf { look.showCar }, "demonstração".takeIf { trips.all { it.demo } }).joinToString("  ·  ")
+    val subtitle = listOfNotNull(TripLog.longDate(at).takeIf { look.showDate && one != null }, state.profile.car.title.takeIf { look.showCar }, "demo".takeIf { trips.all { it.demo } }).joinToString("  ·  ")
     val start = remember { if (d.has(first, look.hideEnds)) first else listOf(Piece.MAP, Piece.CHART, Piece.ACCEL).firstOrNull { d.has(it, look.hideEnds) } }
     var spec by remember { mutableStateOf(PosterSpec(pieces = setOfNotNull(Piece.LOGO, Piece.TITLE, Piece.STATS, start), accent = c.accent.toArgb()).let { spec0?.invoke(it) ?: it }) }
     val full = spec.copy(format = look.format, infos = look.infos, hideEnds = look.hideEnds, title = title, subtitle = subtitle)
@@ -72,7 +72,7 @@ fun ShareScreen(trips: List<TripMeta>, first: Piece = Piece.MAP, onBack: () -> U
     var moves by remember { mutableStateOf(mapOf<Piece, Move>()) }; var bg by remember { mutableStateOf(Move()) }; var picked by remember { mutableStateOf<Piece?>(null) }
     var photo by remember { mutableStateOf(media0?.takeIf { !it.video }) }; var video by remember { mutableStateOf(media0?.takeIf { it.video }) }
     var from by remember { mutableLongStateOf(0L) }; var length by remember { mutableLongStateOf(15_000L) }; var sound by remember { mutableStateOf(true) }
-    var tab by remember { mutableIntStateOf(0) }; var note by remember { mutableStateOf<String?>(null) }; var job by remember { mutableStateOf<Job?>(null) }; var progress by remember { mutableIntStateOf(-1) }
+    var tab by remember { mutableIntStateOf(0) }; var note by remember { mutableStateOf<String?>(null) }; var job by remember { mutableStateOf<Job?>(null) }; var busy by remember { mutableStateOf(false) }; var progress by remember { mutableIntStateOf(-1) }
     LaunchedEffect(look.format) { moves = emptyMap(); bg = Move() }
     val media = when (full.backdrop) { Backdrop.PHOTO -> photo; Backdrop.VIDEO -> video; else -> null }
 
@@ -90,15 +90,15 @@ fun ShareScreen(trips: List<TripMeta>, first: Piece = Piece.MAP, onBack: () -> U
     LaunchedEffect(from) { val x = video ?: return@LaunchedEffect; delay(250); runCatching { MediaBox.video(ctx, x.uri, from) }.onSuccess { video = it }.onFailure { if (it is CancellationException) throw it } }
 
     fun export(then: suspend (java.io.File) -> Unit) {
-        if (job?.isActive == true) return
-        note = null; picked = null
+        if (busy) return
+        note = null; picked = null; busy = true
         job = scope.launch {
             try {
                 val m = media
                 val f = if (full.backdrop == Backdrop.VIDEO && m != null) { progress = 0; val art = withContext(Dispatchers.Default) { poster.render(map, moves, null, bg) }; VideoMaker.make(ctx, m.uri, from, minOf(length, m.videoMs - from).coerceAtLeast(500), sound, art, bg) { progress = it } }
                 else withContext(Dispatchers.Default) { poster.render(map, moves, m?.frame, bg).let { b -> MediaBox.write(ctx, b, full.backdrop == Backdrop.CLEAR).also { b.recycle() } } }
                 then(f)
-            } catch (e: CancellationException) { throw e } catch (e: Throwable) { android.util.Log.e("GRID", "imagem do trajeto", e); note = if (full.backdrop == Backdrop.VIDEO) "Este aparelho não conseguiu montar o vídeo. Tente um trecho menor ou outro vídeo" else "Não foi possível criar a imagem" } finally { progress = -1 }
+            } catch (e: CancellationException) { throw e } catch (e: Throwable) { android.util.Log.e("GRID", "imagem do trajeto", e); note = if (full.backdrop == Backdrop.VIDEO) "Este aparelho não conseguiu montar o vídeo. Tente um trecho menor ou outro vídeo" else "Não foi possível criar a imagem" } finally { progress = -1; busy = false }
         }
     }
     if (progress >= 0) Sheet("Montando o vídeo", { job?.cancel() }) {
@@ -154,7 +154,6 @@ fun ShareScreen(trips: List<TripMeta>, first: Piece = Piece.MAP, onBack: () -> U
                 }
             }
             Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 12.dp), Arrangement.spacedBy(8.dp)) {
-                val busy = job?.isActive == true
                 Action("Compartilhar", { export { f -> share(ctx, f, MediaBox.mime(f)) } }, Modifier.weight(1f), Ico.SHARE, enabled = !busy)
                 if (MediaBox.canSave) Action("Salvar", { export { f -> saved(ctx, MediaBox.save(ctx, f)) } }, icon = Ico.DOWNLOAD, primary = false, enabled = !busy)
             }

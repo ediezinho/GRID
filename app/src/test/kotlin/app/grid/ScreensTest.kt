@@ -5,6 +5,7 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.performTouchInput
@@ -182,6 +183,13 @@ class ScreensTest {
     }
     @Test @Config(qualifiers = "w411dp-h891dp-port-xhdpi") fun compartilhar() { val m = trip(); shot("42_compartilhar") { ShareScreen(listOf(m), Piece.MAP, {}) } }
     @Test @Config(qualifiers = "w411dp-h891dp-port-xhdpi") fun compartilharFoto() { val m = trip(); g.store.update { it.copy(share = ShareLook(ShareFormat.POST)) }; val p = Media(android.net.Uri.EMPTY, fakePhoto()); shot("43_compartilhar_foto", dark = false, accent = 0xFFE10600) { ShareScreen(listOf(m), Piece.CHART, {}, p) { it.copy(backdrop = Backdrop.PHOTO) } } }
+    /** Depois de salvar uma imagem os botões voltam: dá para mudar algo e salvar outra. */
+    @Test @Config(qualifiers = "w411dp-h891dp-port-xhdpi") fun compartilharDuasVezes() {
+        val m = trip(); rule.setContent { GridTheme(g, 0xFF00D5C0, true) { ShareScreen(listOf(m), Piece.MAP, {}) } }
+        fun button() = rule.onNode(androidx.compose.ui.test.hasText("Salvar") and androidx.compose.ui.test.hasClickAction())
+        fun ready() = runCatching { button().assertIsEnabled() }.isSuccess
+        repeat(2) { rule.waitUntil(20_000) { ready() }; button().performClick(); rule.waitUntil(20_000) { ready() } }
+    }
     @Test fun compartilharMultimidia() { val m = trip(); shot("44_compartilhar_mm") { ShareScreen(listOf(m), Piece.ACCEL, {}) } }
 
     @Test fun trajetoGraficos() { val m = trip(); shot("24_graficos") { val p = androidx.compose.runtime.remember { g.store.tripPoints(m.id) }; Frame("Gráficos", {}) { TripCharts(p, 70) {} } } }
