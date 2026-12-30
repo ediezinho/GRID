@@ -8,7 +8,9 @@ Painel OBD2 para Android, multimídia do carro e Android Auto. Lê o carro por u
 - **Cards**: relógio, barra, número, gráfico, força G, minimapa, câmera, arrancada, volta, consumo e troca de marcha (luzes do verde ao vermelho com aviso de avançar ou reduzir).
 - **Alertas**: toda falha da ECU, motor quente, bateria sem carga, recordes e tempos batidos por amigos ficam registrados.
 - **Minimapa**: a sua rota desde a partida, com velocidade em cada ponto. Usa OpenStreetMap e guarda no aparelho as regiões por onde você passa.
-- **Trajetos**: grava sozinho e mostra mapa, gráficos e resumo.
+- **Instrumento em L**: conta-giros ou velocímetro que abraça os outros cards, como nos painéis de moto. O canto livre pode ser qualquer um dos quatro, e o que você arrasta para dentro se ajusta sozinho.
+- **Trajetos**: grava sozinho e junta por dia, com a soma e os trajetos daquele dia. Dá para nomear, favoritar, filtrar e buscar por nome ou data.
+- **Imagem para compartilhar**: mapa, traçado, gráfico, arrancadas e números sobre uma cor, foto ou vídeo seu, ou sem fundo. Tudo se move com o dedo, e os 300 m em volta da saída e da chegada ficam escondidos.
 - **Percursos**: circuito ou ponto a ponto, criado dirigindo. Voltas e fantasma do melhor tempo. Compartilhe por arquivo `.grid`.
 - **Carro**: consumo, custo, abastecimentos, códigos de falha (ler e apagar), todos os sensores e sensores próprios por fórmula.
 - **Demonstração**: um carro simulado dá voltas em Interlagos, sem leitor.

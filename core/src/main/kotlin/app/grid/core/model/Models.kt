@@ -45,7 +45,12 @@ data class DriverProfile(
 }
 
 @Serializable enum class Viz(val label: String) {
-    GAUGE("Velocímetro"), ARC("Arco"), BAR("Barra"), NUMBER("Número"), GRAPH("Gráfico"), LEDS("Shift light")
+    GAUGE("Velocímetro"), ARC("Arco"), BAR("Barra"), NUMBER("Número"), GRAPH("Gráfico"), LEDS("Shift light"), ELL("Em L")
+}
+
+/** Canto vazio do instrumento em L, onde entram outros cards. */
+@Serializable enum class Notch(val label: String, val left: Boolean, val top: Boolean) {
+    BR("Embaixo, à direita", false, false), BL("Embaixo, à esquerda", true, false), TR("Em cima, à direita", false, true), TL("Em cima, à esquerda", true, true)
 }
 
 /** Um card. w/h são células de uma página 6x6; o empacotador adapta a outras telas. */
@@ -55,7 +60,11 @@ data class CardSpec(
     val w: Int = 2, val h: Int = 2, val min: Double? = null, val max: Double? = null, val warn: Double? = null,
     val color: Long? = null, val camera: String? = null, val zoom: Float = 16.2f, val headingUp: Boolean = true,
     val shift: ShiftMode = ShiftMode.AUTO,
-)
+    /** Só no instrumento em L: canto livre e espessura (0 fina, 1 média, 2 grossa). */
+    val notch: Notch = Notch.BR, val thick: Int = 1,
+    /** Id do instrumento em L que guarda este card. Sem ele na página, o card volta para a grade. */
+    val inside: String? = null,
+) { val isL get() = type == CardType.SENSOR && viz == Viz.ELL }
 
 @Serializable data class DashPage(val id: String, val name: String, val cards: List<CardSpec>)
 
@@ -80,6 +89,22 @@ data class AppState(
     val customPids: List<CustomPid> = emptyList(), val friends: List<Friend> = emptyList(),
     val keepScreenOn: Boolean = true, val onboarded: Boolean = false, val mirrorHud: Boolean = false,
     val notifyFriends: Boolean = true, val notifyCar: Boolean = true,
+    val share: ShareLook = ShareLook(),
+    /** Até qual leva de presets de fábrica este aparelho já recebeu. */
+    val presetsRev: Int = 0,
+)
+
+@Serializable enum class ShareFormat(val label: String, val w: Int, val h: Int) { STORY("Story 9:16", 1080, 1920), POST("Post 4:5", 1080, 1350), SQUARE("Quadrado", 1080, 1080) }
+
+@Serializable enum class ShareInfo(val label: String) {
+    KM("Distância"), TIME("Tempo"), AVG("Vel. média"), TOP("Máxima"), KML("Consumo"), LITERS("Combustível"), COST("Custo"), COUNT("Trajetos"),
+}
+
+/** Preferências da imagem de trajeto, lembradas para a próxima vez. */
+@Serializable
+data class ShareLook(
+    val format: ShareFormat = ShareFormat.STORY, val infos: List<ShareInfo> = listOf(ShareInfo.KM, ShareInfo.TIME, ShareInfo.AVG),
+    val hideEnds: Boolean = true, val showCar: Boolean = true, val showDate: Boolean = true,
 )
 
 @Serializable enum class AlertKind(val label: String) { FAULT("Falhas"), CAR("Carro"), FRIEND("Amigos"), RECORD("Recordes"), APP("App") }
@@ -126,6 +151,7 @@ data class ShareFile(val version: Int = 1, val from: DriverProfile, val route: R
 data class TripMeta(
     val id: String, val startedAt: Long, val endedAt: Long, val km: Double, val liters: Double, val cost: Double,
     val topSpeed: Double, val avgSpeed: Double, val accel: List<AccelResult> = emptyList(), val demo: Boolean = false,
+    val name: String = "", val favorite: Boolean = false,
 )
 
 /** Uma amostra do trajeto, gravada em texto linha a linha: se o app ou a multimídia desligar, nada se perde. */

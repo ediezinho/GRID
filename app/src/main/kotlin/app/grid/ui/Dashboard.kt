@@ -37,8 +37,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import androidx.compose.ui.zIndex
 import app.grid.core.dash.GridPacker
-import app.grid.core.dash.Placed
 import app.grid.core.dash.Shape
+import app.grid.core.dash.Slot
 import app.grid.core.model.*
 import app.grid.core.obd.ObdState
 import app.grid.data.newId
@@ -56,7 +56,7 @@ fun Dashboard(pager: PagerState, onMenu: () -> Unit, onConnect: () -> Unit, car:
     val state by g.store.state.collectAsState()
     var edit by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf<Pair<String, String>?>(null) }
-    var adding by remember { mutableStateOf<String?>(null) }
+    var adding by remember { mutableStateOf<Pair<String, String?>?>(null) }
     var pageMenu by remember { mutableStateOf(false) }
     val shape = if (car) carShape(maxWidth, maxHeight) else null
     val pages = if (shape == null) state.pages else remember(state.pages, shape, maxWidth, maxHeight) {
@@ -73,7 +73,7 @@ fun Dashboard(pager: PagerState, onMenu: () -> Unit, onConnect: () -> Unit, car:
         HorizontalPager(pager, Modifier.weight(1f), key = { pages.getOrNull(it)?.id ?: it }, beyondViewportPageCount = 0, userScrollEnabled = !edit,
             // Com o carro andando o gesto sai curto: 15% da tela já troca de página.
             flingBehavior = PagerDefaults.flingBehavior(pager, snapPositionalThreshold = 0.15f)) { i ->
-            pages.getOrNull(i)?.let { p -> Page(p, edit, shape, if (car) null else { cardId -> menu = p.id to cardId }, { adding = p.id }) }
+            pages.getOrNull(i)?.let { p -> Page(p, edit, shape, if (car) null else { cardId -> menu = p.id to cardId }, { l -> adding = p.id to l }) }
         }
         if (pages.size > 1) Row(Modifier.fillMaxWidth().padding(bottom = 6.dp, top = 1.dp), Arrangement.Center) {
             pages.indices.forEach { i ->
@@ -83,7 +83,7 @@ fun Dashboard(pager: PagerState, onMenu: () -> Unit, onConnect: () -> Unit, car:
         }
     }
     menu?.let { (p, id) -> pages.firstOrNull { it.id == p }?.cards?.firstOrNull { it.id == id }?.let { CardEditor(p, it) { menu = null } } ?: run { menu = null } }
-    adding?.let { p -> AddCard({ adding = null }) { g.store.addCard(p, it); adding = null } }
+    adding?.let { (p, l) -> AddCard({ adding = null }) { card -> g.store.addCard(p, card); if (l != null) g.store.dropCard(p, card.id, l, true); adding = null } }
     if (pageMenu) PageEditor({ goTo = it }) { pageMenu = false }
     if (!car) AlertBanner(Modifier.align(Alignment.TopCenter), onAlerts)
 }
@@ -113,7 +113,7 @@ private fun Header(page: String, edit: Boolean, onMenu: () -> Unit, onConnect: (
             if (edit && !wide) Tap(Ico.LIST, "Páginas", onPages)
             Tap(if (edit) Ico.CHECK else Ico.EDIT, if (edit) "Concluir edição" else "Editar painel", onEdit, tint = if (edit) c.accentText else c.text)
         }
-        if (!(wide && edit && maxWidth < 900.dp)) Box(Modifier.align(if (wide) Alignment.Center else Alignment.CenterStart).padding(start = if (wide) 0.dp else 58.dp)) { Logo(if (wide) 24.dp else 20.dp) }
+        if (!(wide && edit && maxWidth < 900.dp)) Box(Modifier.align(if (wide) Alignment.Center else Alignment.CenterStart).padding(start = if (wide) 0.dp else 58.dp)) { Logo(if (wide) 24.dp else 20.dp, accent = c.accentText) }
     }
 }
 
@@ -177,11 +177,11 @@ private fun Clock() {
 }
 
 @Composable
-private fun Page(p: DashPage, edit: Boolean, forced: Shape?, onCard: ((String) -> Unit)?, onAdd: () -> Unit) {
+private fun Page(p: DashPage, edit: Boolean, forced: Shape?, onCard: ((String) -> Unit)?, onAdd: (String?) -> Unit) {
     val g = LocalGraph.current; val c = LocalColors.current; val d = LocalDensity.current
     BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)).padding(5.dp)) {
         if (p.cards.isEmpty()) {
-            Empty(Ico.EDIT, "Página vazia", "Escolha o que quer ver aqui") { Action("Adicionar card", onAdd, icon = Ico.PLUS) }
+            Empty(Ico.EDIT, "Página vazia", "Escolha o que quer ver aqui") { Action("Adicionar card", { onAdd(null) }, icon = Ico.PLUS) }
             return@BoxWithConstraints
         }
         val shape = forced ?: GridPacker.shapeOf(maxWidth.value, maxHeight.value)
@@ -197,49 +197,65 @@ private fun Page(p: DashPage, edit: Boolean, forced: Shape?, onCard: ((String) -
         val scroll = rememberScrollState()
         Column(Modifier.fillMaxSize().then(if (rh * packed.rows > maxHeight + 1.dp || edit) Modifier.verticalScroll(scroll) else Modifier)) {
             Box(Modifier.fillMaxWidth().height(rh * packed.rows)) {
-                packed.items.forEach { it0 ->
+                // Cada card na posição final, já com os que moram dentro de um L, que vem antes deles e fica por baixo.
+                val slots = remember(p.cards, packed, cw, rh) { GridPacker.slots(p.cards, packed, cw.value, rh.value) }
+                slots.forEach { it0 ->
                     key(it0.card.id) {
                         val it by rememberUpdatedState(it0)
-                        val x by animateDpAsState(cw * it.x, spring(stiffness = 500f), label = "x"); val y by animateDpAsState(rh * it.y, spring(stiffness = 500f), label = "y")
-                        val w by animateDpAsState(cw * it.w, spring(stiffness = 500f), label = "w"); val h by animateDpAsState(rh * it.h, spring(stiffness = 500f), label = "h")
+                        val x by animateDpAsState(it.x.dp, spring(stiffness = 500f), label = "x"); val y by animateDpAsState(it.y.dp, spring(stiffness = 500f), label = "y")
+                        val w by animateDpAsState(it.w.dp, spring(stiffness = 500f), label = "w"); val h by animateDpAsState(it.h.dp, spring(stiffness = 500f), label = "h")
                         val mine = drag == it.card.id
                         Box(Modifier.offset { IntOffset(x.roundToPx(), y.roundToPx()) }.size(w, h).zIndex(if (mine) 2f else 0f)
                             .graphicsLayer { if (mine) { translationX = off.x; translationY = off.y; scaleX = 1.04f; scaleY = 1.04f; alpha = 0.9f } }.padding(4.dp)
                             .then(if (onCard != null && !edit) Modifier.pointerInput(it.card.id) { detectTapGestures(onLongPress = { _ -> onCard(it.card.id) }) } else Modifier)) {
-                            CardBody(it.card, if (onCard != null && !edit) ({ onCard(it.card.id) }) else null, Modifier.fillMaxSize())
-                            if (edit) EditOverlay(p.id, it, packed.items, cw, rh, shape, { drag = it; if (it == null) off = Offset.Zero }, { o -> off += o }, { off }, onCard)
+                            CardBody(it.card, if (onCard != null && !edit) ({ onCard(it.card.id) }) else null, Modifier.fillMaxSize(), (it.arm - 8).dp, it.full || edit && it.card.isL)
+                            if (edit) EditOverlay(p.id, it, slots, shape, { drag = it; if (it == null) off = Offset.Zero }, { o -> off += o }, { off }, onCard, onAdd)
                         }
                     }
                 }
             }
-            if (edit) Row(Modifier.fillMaxWidth().padding(10.dp), Arrangement.Center) { Action("Adicionar card", onAdd, icon = Ico.PLUS) }
+            if (edit) Row(Modifier.fillMaxWidth().padding(10.dp), Arrangement.Center) { Action("Adicionar card", { onAdd(null) }, icon = Ico.PLUS) }
         }
     }
 }
 
 @Composable
-private fun EditOverlay(page: String, me: Placed, all: List<Placed>, cw: Dp, rh: Dp, shape: Shape, setDrag: (String?) -> Unit, move: (Offset) -> Unit, offset: () -> Offset, onCard: ((String) -> Unit)?) {
+private fun EditOverlay(page: String, me: Slot, all: List<Slot>, shape: Shape, setDrag: (String?) -> Unit, move: (Offset) -> Unit, offset: () -> Offset, onCard: ((String) -> Unit)?, onAdd: (String?) -> Unit) {
     val g = LocalGraph.current; val c = LocalColors.current; val d = LocalDensity.current
-    val cur by rememberUpdatedState(me); val list by rememberUpdatedState(all); val w by rememberUpdatedState(cw); val h by rememberUpdatedState(rh)
-    Box(Modifier.fillMaxSize().clip(RoundedCornerShape(14.dp)).background(c.bg.copy(alpha = 0.45f)).border(2.dp, c.accent, RoundedCornerShape(14.dp))
-        .pointerInput(me.card.id) {
-            detectDragGestures({ setDrag(cur.card.id) }, {
-                val o = offset(); val px = with(d) { w.toPx() }; val py = with(d) { h.toPx() }
-                val cx = (cur.x + cur.w / 2f) * px + o.x; val cy = (cur.y + cur.h / 2f) * py + o.y
-                list.firstOrNull { it.card.id != cur.card.id && cx in it.x * px..(it.x + it.w) * px && cy in it.y * py..(it.y + it.h) * py }?.let { g.store.swapCards(page, cur.card.id, it.card.id) }
-                setDrag(null)
-            }, { setDrag(null) }) { ch, a -> ch.consume(); move(a) }
-        }) {
-        Row(Modifier.align(Alignment.Center)) {
-            Tap(Ico.SETTINGS, "Configurar", { onCard?.invoke(me.card.id) }, tint = c.text)
-            Tap(Ico.TRASH, "Remover", { g.store.removeCard(page, me.card.id) }, tint = c.warn)
+    val cur by rememberUpdatedState(me); val list by rememberUpdatedState(all)
+    val l = me.card.isL; val arm = (me.arm - 8).dp
+    val outline = if (l) remember(me.card.notch, me.arm) { EllShape(me.card.notch, arm) } else RoundedCornerShape(14.dp)
+    Box(Modifier.fillMaxSize().pointerInput(me.card.id) {
+        detectDragGestures({ setDrag(cur.card.id) }, {
+            val o = offset(); val cx = cur.x + cur.w / 2 + o.x / d.density; val cy = cur.y + cur.h / 2 + o.y / d.density
+            // Do mais interno para o de fora: o canto livre de um L recebe o card, um braço ou outro card troca de lugar.
+            val t = list.lastOrNull { it.card.id != cur.card.id && it.has(cx, cy) }
+            when {
+                t != null -> g.store.dropCard(page, cur.card.id, t.card.id, t.inNotch(cx, cy))
+                list.none { it.has(cx, cy) } -> g.store.dropCard(page, cur.card.id, null, false)
+            }
+            setDrag(null)
+        }, { setDrag(null) }) { ch, a -> ch.consume(); move(a) }
+    }) {
+        Box(Modifier.fillMaxSize().clip(outline).background(c.bg.copy(alpha = 0.45f)).border(2.dp, c.accent, outline))
+        val at = if (!l) Modifier.align(Alignment.Center) else Modifier.align(if (me.card.notch.top) Alignment.BottomCenter else Alignment.TopCenter).height(arm)
+        Row(at, verticalAlignment = Alignment.CenterVertically) {
+            val chip = Modifier.clip(CircleShape).background(c.bg.copy(alpha = 0.6f))
+            Tap(Ico.SETTINGS, "Configurar", { onCard?.invoke(me.card.id) }, if (l) chip else Modifier, tint = c.text)
+            Tap(Ico.TRASH, "Remover", { g.store.removeCard(page, me.card.id) }, if (l) chip else Modifier, tint = c.warn)
         }
-        if (shape == Shape.WIDE) {
+        if (l && !me.full) {
+            val n = me.card.notch
+            Column(Modifier.align(if (n.top) (if (n.left) Alignment.TopStart else Alignment.TopEnd) else if (n.left) Alignment.BottomStart else Alignment.BottomEnd).size((me.w - me.arm - 8).dp, (me.h - me.arm - 8).dp).clip(RoundedCornerShape(14.dp)).border(1.5.dp, c.dim.copy(alpha = 0.6f), RoundedCornerShape(14.dp)).padding(8.dp), Arrangement.spacedBy(8.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
+                Text("Arraste um card para cá", color = c.dim, fontSize = 14.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center); Action("Adicionar aqui", { onAdd(me.card.id) }, icon = Ico.PLUS, primary = false)
+            }
+        }
+        if (shape == Shape.WIDE && !l) {
             var acc by remember { mutableStateOf(Offset.Zero) }
             Box(Modifier.align(Alignment.BottomEnd).size(48.dp).pointerInput(me.card.id) {
                 detectDragGestures({ acc = Offset.Zero }) { ch, a ->
                     ch.consume(); acc += a
-                    val px = with(d) { w.toPx() }; val py = with(d) { h.toPx() }
+                    val px = with(d) { cur.cellW.dp.toPx() }; val py = with(d) { cur.cellH.dp.toPx() }
                     val dx = (acc.x / px).roundToInt(); val dy = (acc.y / py).roundToInt()
                     if (dx != 0 || dy != 0) {
                         acc = Offset(acc.x - dx * px, acc.y - dy * py)

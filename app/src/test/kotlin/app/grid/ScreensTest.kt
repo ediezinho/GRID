@@ -30,6 +30,8 @@ import app.grid.drive.AccelMark
 import app.grid.drive.DemoTrack
 import app.grid.drive.Fix
 import app.grid.map.TileStore
+import app.grid.share.*
+import androidx.compose.ui.test.performTextInput
 import app.grid.ui.*
 import org.junit.Before
 import org.junit.Rule
@@ -88,6 +90,26 @@ class ScreensTest {
     @Test @Config(qualifiers = "w411dp-h891dp-port-xhdpi") fun celularClaro() = shot("09_celular_claro", false, 0xFFE10600) { Dash(1) }
     @Test @Config(qualifiers = "w520dp-h480dp-mdpi") fun autoMeiaTela() = shot("10_auto_dividido") { Dash(0, true) }
     @Test @Config(qualifiers = "w280dp-h480dp-port-mdpi") fun autoColuna() = shot("11_auto_coluna") { Dash(0, true) }
+    private fun ell(notch: Notch, edit: Boolean = false) { val p = Defaults.cockpit().pages; g.store.update { s -> s.copy(pages = p.map { x -> x.copy(cards = x.cards.map { if (it.isL) it.copy(notch = notch) else it }) } + DashPage("z", "Vazio", listOf(CardSpec("q", sensor = S.V, viz = Viz.ELL, w = 6, h = 6, notch = notch)))) } }
+    @Test fun cockpit() { ell(Notch.BR); shot("33_cockpit", accent = 0xFF2E9BFF) { Dash(0) } }
+    @Test @Config(qualifiers = "w411dp-h891dp-port-xhdpi") fun cockpitCelular() { ell(Notch.BR); shot("34_cockpit_celular", accent = 0xFF2E9BFF) { Dash(0) } }
+    @Test @Config(qualifiers = "w411dp-h891dp-port-xhdpi") fun cockpitRota() { ell(Notch.TL); shot("35_cockpit_rota", dark = false, accent = 0xFFE10600) { Dash(1) } }
+    @Test fun cockpitVazio() { ell(Notch.BL); shot("36_l_vazio", accent = 0xFFFFD600) { Dash(2) } }
+    @Test fun cockpitTopo() { ell(Notch.TR); shot("37_l_normal", dark = false) { Dash(0) } }
+    @Test @Config(qualifiers = "w280dp-h480dp-port-mdpi") fun cockpitColuna() { ell(Notch.BR); shot("38_l_coluna") { Dash(0, true) } }
+    /** Tetris com o dedo: entra no canto livre do L, troca de lugar com quem está lá e o editor tira. */
+    @Test fun arrastarParaDentroDoL() {
+        fun n(id: String) = CardSpec(id, sensor = S.V, viz = Viz.NUMBER, w = 6, h = 2)
+        g.store.update { it.copy(pages = listOf(DashPage("p", "T", listOf(CardSpec("L", sensor = S.RPM, viz = Viz.ELL, w = 6, h = 4), n("a"), n("b"))))) }
+        rule.setContent { GridTheme(g, 0xFF00D5C0, true) { Dash(0) } }; rule.waitForIdle()
+        rule.onNode(androidx.compose.ui.test.hasContentDescription("Editar painel")).performClick(); rule.waitForIdle()
+        fun inside(id: String) = g.store.state.value.pages[0].cards.first { it.id == id }.inside
+        // Página de 1014 x ~538, com 8 linhas de ~90: o L ocupa as 4 primeiras e os cards vêm logo abaixo.
+        fun drag(x0: Float, y0: Float, x1: Float, y1: Float) { rule.onAllNodes(androidx.compose.ui.test.isRoot())[0].performTouchInput { down(androidx.compose.ui.geometry.Offset(x0, y0)); for (i in 1..10) moveTo(androidx.compose.ui.geometry.Offset(x0 + (x1 - x0) * i / 10, y0 + (y1 - y0) * i / 10)); up() }; rule.waitForIdle() }
+        check(inside("a") == null); drag(200f, 480f, 600f, 300f); check(inside("a") == "L") { "a não entrou: ${g.store.state.value.pages}" }
+        drag(200f, 480f, 600f, 300f); check(inside("b") == "a" || inside("b") == "L" && inside("a") == null) { "b deveria trocar com a: ${g.store.state.value.pages}" }
+        g.store.removeCard("p", "L"); rule.waitForIdle(); check(g.store.state.value.pages[0].cards.size == 2)
+    }
     @Test fun menu() = shot("12_menu") { MenuScreen({}, {}) }
     @Test fun ajustes() = shot("13_ajustes") { SettingsScreen({}) }
     @Test fun piloto() = shot("14_piloto") { PilotScreen({}) }
@@ -109,6 +131,58 @@ class ScreensTest {
     }
     @Test fun trajetoMapa() { val m = trip(); shot("22_trajeto") { TripScreen(m) {} } }
     @Test @Config(qualifiers = "w411dp-h891dp-port-xhdpi") fun percursos() { g.store.saveRoute(route); shot("23_percursos") { RoutesScreen({}, {}) } }
+
+    private fun trips(): List<TripMeta> {
+        val now = System.currentTimeMillis(); val h = 3_600_000L; val a = AccelResult("0-100", 11.24, 0)
+        val l = listOf(trip().copy(id = "1766900000000", startedAt = now - 30 * h, endedAt = now - 30 * h + 1_500_000, name = "Interlagos com a galera", favorite = true, km = 24.3, liters = 2.4),
+            TripMeta("t2", now - 27 * h, now - 27 * h + 900_000, 8.2, 0.9, 5.6, 88.0, 33.0), TripMeta("t3", now - 25 * h, now - 25 * h + 2_400_000, 31.0, 2.6, 16.1, 121.0, 47.0, listOf(a), name = "Volta pra casa"),
+            TripMeta("t4", now - 200 * h, now - 199 * h, 74.0, 6.1, 37.8, 132.0, 71.0), TripMeta("t5", now - 500 * h, now - 499 * h, 12.0, 1.3, 8.1, 92.0, 28.0, demo = true))
+        g.store.trips.value = l; return l
+    }
+    @Test @Config(qualifiers = "w411dp-h891dp-port-xhdpi") fun trajetos() { trips(); shot("40_trajetos") { TripsScreen({}) {} } }
+    @Test @Config(qualifiers = "w411dp-h891dp-port-mdpi") fun trajetosAbrirBuscarFavoritar() {
+        trips(); val out = ArrayList<Any>(); rule.setContent { GridTheme(g, 0xFF00D5C0, true) { TripsScreen({}, { out.add(it) }) { out.add(it) } } }
+        fun has(t: String) = rule.onAllNodes(androidx.compose.ui.test.hasText(t, substring = true)).fetchSemanticsNodes().isNotEmpty()
+        check(!has("Volta pra casa")) { "o dia começa fechado" }
+        val day = app.grid.core.trip.TripLog.days(g.store.trips.value)[0]
+        rule.onNode(androidx.compose.ui.test.hasText(app.grid.core.trip.TripLog.dayName(day.at, System.currentTimeMillis()))).performClick(); rule.waitForIdle()
+        check(has("Compartilhar o dia"))
+        rule.onNode(androidx.compose.ui.test.hasText("Compartilhar o dia")).performClick(); check((out[0] as List<*>).size == day.trips.size)
+        rule.onNode(androidx.compose.ui.test.hasContentDescription("Buscar trajetos")).performTextInput("volta PRA"); rule.waitForIdle()
+        check(has("Volta pra casa") && !has("Interlagos com")) { "a busca abre o dia e mostra só o que bate" }
+        rule.onAllNodes(androidx.compose.ui.test.hasContentDescription("Favoritar"))[0].performClick(); rule.waitForIdle()
+        check(g.store.trips.value.first { it.id == "t3" }.favorite)
+        rule.onNode(androidx.compose.ui.test.hasContentDescription("Limpar busca")).performClick(); rule.onNode(androidx.compose.ui.test.hasContentDescription("Só favoritos")).performClick(); rule.waitForIdle()
+        check(has("Volta pra casa") && has("Interlagos com"))
+        rule.onNode(androidx.compose.ui.test.hasText("Volta pra casa")).performClick(); check((out[1] as TripMeta).id == "t3")
+    }
+    @Test @Config(qualifiers = "w411dp-h891dp-port-xhdpi") fun trajetoCelular() { trips(); val m = g.store.trips.value.first { it.favorite }; shot("41_trajeto_celular", accent = 0xFFE10600) { TripScreen(m) {} } }
+
+    /** Foto falsa com céu e chão, só para ver o texto por cima de algo claro e escuro. */
+    private fun fakePhoto() = Bitmap.createBitmap(900, 1200, Bitmap.Config.ARGB_8888).also { b -> android.graphics.Canvas(b).apply { drawPaint(android.graphics.Paint().apply { shader = android.graphics.LinearGradient(0f, 0f, 0f, 1200f, intArrayOf(0xFF8EC5FF.toInt(), 0xFFFFE3B0.toInt(), 0xFF6B7A5A.toInt(), 0xFF2B2F2A.toInt()), null, android.graphics.Shader.TileMode.CLAMP) }); drawCircle(640f, 330f, 90f, android.graphics.Paint().apply { color = 0xFFFFF6D8.toInt() }) } }
+    private fun poster(name: String, s: PosterSpec, t: TripMeta = trip(), photo: Bitmap? = null, moves: Map<Piece, Move> = emptyMap()) {
+        val p = Poster(s.copy(title = s.title.ifEmpty { "Interlagos com a galera" }, subtitle = "29 de dezembro de 2026  ·  Honda Civic 2001"), PosterData(listOf(t), listOf(g.store.tripPoints(t.id))), PosterType(rule.activity))
+        val map = kotlinx.coroutines.runBlocking { p.paintMap(g.tiles) }; val b = p.render(map, moves, photo, Move()); check(b.width == s.format.w && b.height == s.format.h)
+        for (r in p.places.values) check(r.left >= 0 && r.top >= 0 && r.right <= b.width && r.bottom <= b.height && r.height() > 20) { "$name: peça fora da imagem $r" }
+        val l = p.places.values.toList(); for (i in l.indices) for (j in 0 until i) check(!android.graphics.RectF.intersects(l[i], l[j])) { "$name: peças sobrepostas ${p.places}" }
+        System.getProperty("grid.shots")?.let { d -> File(d).mkdirs(); File(d, "$name.png").outputStream().use { o -> b.compress(Bitmap.CompressFormat.PNG, 100, o) } }
+    }
+    private val six = ShareInfo.entries.take(6)
+    @Test fun imagensDeTrajeto() {
+        poster("50_story_mapa", PosterSpec(accent = 0xFF00D5C0.toInt(), hideEnds = false))
+        poster("51_story_foto", PosterSpec(backdrop = Backdrop.PHOTO, pieces = setOf(Piece.LOGO, Piece.TITLE, Piece.STATS, Piece.ROUTE), accent = 0xFFFFD600.toInt(), hideEnds = false), photo = fakePhoto())
+        poster("52_story_mapa_fundo", PosterSpec(backdrop = Backdrop.MAP, pieces = Piece.entries.toSet() - Piece.ROUTE, infos = six, accent = 0xFFE10600.toInt()))
+        poster("53_post_grafico", PosterSpec(ShareFormat.POST, Backdrop.LIGHT, setOf(Piece.LOGO, Piece.TITLE, Piece.STATS, Piece.CHART, Piece.MAP), accent = 0xFF2E9BFF.toInt()))
+        poster("54_quadrado_cor", PosterSpec(ShareFormat.SQUARE, Backdrop.COLOR, setOf(Piece.LOGO, Piece.TITLE, Piece.STATS, Piece.ROUTE), accent = 0xFFE10600.toInt()))
+        poster("55_story_arrancada", PosterSpec(backdrop = Backdrop.PHOTO, pieces = setOf(Piece.LOGO, Piece.TITLE, Piece.STATS, Piece.ACCEL, Piece.CHART), chart = ChartOf.RPM), photo = fakePhoto())
+        // Tudo ligado em todo formato e fundo, com título comprido: nada pode sair da imagem nem se sobrepor.
+        for (f in ShareFormat.entries) for (b in Backdrop.entries) poster("59_tudo_${f}_$b".lowercase(), PosterSpec(f, b, Piece.entries.toSet(), ShareInfo.entries, "Um nome de trajeto bem comprido que com certeza não cabe em duas linhas inteiras da imagem", accent = 0xFFFFFFFF.toInt()))
+        // Trajeto de um ponto só e sem GPS não derrubam.
+        poster("60_vazio", PosterSpec(pieces = Piece.entries.toSet()), TripMeta("nada", 1, 2, 0.0, 0.0, 0.0, 0.0, 0.0))
+    }
+    @Test @Config(qualifiers = "w411dp-h891dp-port-xhdpi") fun compartilhar() { val m = trip(); shot("42_compartilhar") { ShareScreen(listOf(m), Piece.MAP, {}) } }
+    @Test @Config(qualifiers = "w411dp-h891dp-port-xhdpi") fun compartilharFoto() { val m = trip(); g.store.update { it.copy(share = ShareLook(ShareFormat.POST)) }; val p = Media(android.net.Uri.EMPTY, fakePhoto()); shot("43_compartilhar_foto", dark = false, accent = 0xFFE10600) { ShareScreen(listOf(m), Piece.CHART, {}, p) { it.copy(backdrop = Backdrop.PHOTO) } } }
+    @Test fun compartilharMultimidia() { val m = trip(); shot("44_compartilhar_mm") { ShareScreen(listOf(m), Piece.ACCEL, {}) } }
 
     @Test fun trajetoGraficos() { val m = trip(); shot("24_graficos") { val p = androidx.compose.runtime.remember { g.store.tripPoints(m.id) }; Frame("Gráficos", {}) { TripCharts(p, 70) {} } } }
     @Test @Config(qualifiers = "w411dp-h891dp-port-xhdpi") fun editar() { val c = g.store.state.value.pages[0].cards[0]; shot("25_editor") { CardEditor("p1", c) {} } }

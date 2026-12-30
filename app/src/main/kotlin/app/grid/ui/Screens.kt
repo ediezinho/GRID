@@ -70,14 +70,14 @@ fun Frame(title: String, onBack: () -> Unit, actions: @Composable RowScope.() ->
     val c = LocalColors.current
     Column(Modifier.fillMaxSize().background(c.bg).windowInsetsPadding(WindowInsets.safeDrawing)) {
         Row(Modifier.fillMaxWidth().height(54.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Tap(Ico.BACK, "Voltar", onBack); Text(title, Modifier.weight(1f), fontWeight = FontWeight.Bold, fontSize = 19.sp, maxLines = 1); actions()
+            Tap(Ico.BACK, "Voltar", onBack); Text(title, Modifier.weight(1f), fontWeight = FontWeight.Bold, fontSize = 19.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis); actions()
         }
         Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp), content = content)
     }
 }
 
 @Composable
-private fun Scroll(content: @Composable ColumnScope.() -> Unit) = Box(Modifier.fillMaxSize(), Alignment.TopCenter) {
+internal fun Scroll(content: @Composable ColumnScope.() -> Unit) = Box(Modifier.fillMaxSize(), Alignment.TopCenter) {
     Column(Modifier.widthIn(max = 760.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 24.dp), Arrangement.spacedBy(12.dp), content = content)
 }
 
@@ -234,129 +234,6 @@ fun DiagScreen(onBack: () -> Unit) = Frame("Diagnóstico", onBack) {
             }
             Dim(if (r.vin != null) "Chassi: ${r.vin}" else "Esta ECU não informa o chassi")
         }
-    }
-}
-
-// ---------------------------------------------------------------- Trajetos
-
-@Composable
-fun TripsScreen(onBack: () -> Unit, open: (TripMeta) -> Unit) = Frame("Trajetos", onBack) {
-    val g = LocalGraph.current; val trips by g.store.trips.collectAsState(); val live by g.drive.tripFlow.collectAsState()
-    LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
-        if (live != null) item { Panel { Row(verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text("Gravando agora", fontWeight = FontWeight.Bold); Dim("Fecha sozinho 3 minutos depois de desligar o motor") }; Action("Encerrar", { g.drive.endTrip() }, primary = false) } } }
-        if (trips.isEmpty() && live == null) item { Empty(Ico.CHART, "Nenhum trajeto ainda", "O GRID grava sozinho desde a partida do motor") }
-        items(trips, key = { it.id }) { t -> Panel(onClick = { open(t) }) {
-            Row { Text(dateTime(t.startedAt), Modifier.weight(1f), fontWeight = FontWeight.Bold); if (t.demo) Tag("Demo", false) }
-            Spacer(Modifier.height(6.dp))
-            Row { Stat("Distância", num(t.km, 1), Modifier.weight(1f), "km"); Stat("Tempo", duration(t.endedAt - t.startedAt), Modifier.weight(1.2f)); Stat("Média", if (t.liters > 0.05) num(t.km / t.liters, 1) else "--", Modifier.weight(1f), "km/L"); Stat("Máxima", num(t.topSpeed, 0), Modifier.weight(1f), "km/h") }
-        } }
-    }
-}
-
-private class Series(val name: String, val unit: String, val dec: Int, val color: Color, val max: Float, val get: (TripPoint) -> Float?)
-
-@Composable
-fun TripScreen(meta: TripMeta, onBack: () -> Unit) {
-    val g = LocalGraph.current; val c = LocalColors.current; val ctx = LocalContext.current
-    val trips by g.store.trips.collectAsState(); val m = trips.firstOrNull { it.id == meta.id } ?: meta
-    val pts by produceState<List<TripPoint>?>(null, m.id) { value = withContext(Dispatchers.IO) { g.store.tripPoints(m.id) } }
-    var tab by remember { mutableIntStateOf(0) }; var naming by remember { mutableStateOf(false) }; var del by remember { mutableStateOf(false) }; var note by remember { mutableStateOf<String?>(null) }
-    var cursor by remember { mutableIntStateOf(-1) }
-    if (del) Confirm("Apagar trajeto?", "O registro de ${dateTime(m.startedAt)} some deste aparelho.", "Apagar", { del = false }) { g.store.deleteTrip(m.id); onBack() }
-    if (naming) Prompt("Transformar em percurso", "Nome do percurso", "Percurso ${dateTime(m.startedAt)}", "Criar", { naming = false }) { n ->
-        val p = pts.orEmpty().mapNotNull { x -> if (x.lat != null && x.lon != null) GeoPoint(x.lat!!, x.lon!!) else null }
-        note = if (g.drive.routeFrom(n, p) != null) "Percurso criado. Ele está no menu Percursos" else "Trajeto curto demais para virar percurso"
-    }
-    Frame(dateTime(m.startedAt), onBack, {
-        Tap(Ico.SHARE, "Exportar CSV", { share(ctx, g.store.tripFile(m.id), "text/csv") }); Tap(Ico.TRASH, "Apagar", { del = true })
-    }) {
-        val p = pts
-        if (p == null) { Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator(color = c.accent) }; return@Frame }
-        Choice(listOf(0, 1, 2), tab, { listOf("Mapa", "Gráficos", "Arrancada")[it] }, { tab = it }); note?.let { Text(it, Modifier.padding(top = 8.dp), color = c.accentText) }
-        Spacer(Modifier.height(10.dp))
-        when (tab) {
-            0 -> {
-                val geo = remember(p) { p.filter { it.lat != null && it.lon != null } }
-                if (geo.size < 2) { Empty(Ico.MAP, "Sem GPS neste trajeto", "Libere a localização para desenhar o caminho"); return@Frame }
-                val gp = remember(geo) { geo.map { GeoPoint(it.lat!!, it.lon!!) } }
-                val lines = remember(geo, c) { speedLines(geo, m.topSpeed.toFloat(), c) }
-                FitMap(gp, lines, listOf(MapDot(gp.first(), Color(0xFF17B45B)), MapDot(gp.last(), c.warn)), Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(16.dp)))
-                Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Stat("Distância", num(m.km, 1), Modifier.weight(1f), "km"); Stat("Combustível", num(m.liters, 2), Modifier.weight(1f), "L"); Stat("Custo", money(m.cost), Modifier.weight(1.2f)); Stat("Média", num(m.avgSpeed, 0), Modifier.weight(1f), "km/h")
-                }
-                Action("Transformar em percurso", { naming = true }, Modifier.fillMaxWidth().padding(bottom = 10.dp), Ico.ROUTE)
-            }
-            1 -> TripCharts(p, cursor) { cursor = it }
-            else -> Scroll {
-                if (m.accel.isEmpty()) Empty(Ico.CLOCK, "Nenhuma arrancada", "Saindo do zero ou retomando, o GRID cronometra sozinho") else Panel {
-                    m.accel.sortedBy { AccelTimer.keys.indexOf(it.key) }.forEach { a -> Row(Modifier.fillMaxWidth().padding(vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(AccelTimer.label(a.key), Modifier.weight(1f), color = c.dim); Text("${num(a.seconds, 2)} s", fontWeight = FontWeight.Bold, fontSize = 20.sp)
-                        if (g.store.state.collectAsState().value.profile.best[a.key]?.seconds == a.seconds) Box(Modifier.padding(start = 10.dp)) { Tag("Recorde", true) }
-                    } }
-                }
-            }
-        }
-    }
-}
-
-/** Trechos coloridos: devagar neutro, rápido na cor do piloto. */
-private fun speedLines(p: List<TripPoint>, top: Float, c: GridColors): List<MapLine> {
-    val out = ArrayList<MapLine>(); var bucket = -1; var cur = ArrayList<GeoPoint>()
-    val lo = if (c.dark) Color(0xFF4C565E) else Color(0xFF8B949B)
-    fun flush() { if (cur.size > 1) out += MapLine(cur, mix(lo, c.accent, bucket / 5f), 11f) }
-    for (x in p) {
-        val b = ((x.speed ?: 0f) / top.coerceAtLeast(20f) * 5.99f).toInt().coerceIn(0, 5); val q = GeoPoint(x.lat!!, x.lon!!)
-        if (b != bucket) { if (cur.isNotEmpty()) cur += q; flush(); cur = arrayListOf(q); bucket = b } else cur += q
-    }
-    flush(); return out
-}
-
-@Composable
-internal fun ColumnScope.TripCharts(p: List<TripPoint>, cursor: Int, onCursor: (Int) -> Unit) {
-    val c = LocalColors.current
-    val all = remember(p, c) { listOf(
-        Series("Velocidade", "km/h", 0, c.accentText, 200f) { it.speed }, Series("RPM", "rpm", 0, Color(0xFFF2A93B), 8000f) { it.rpm }, Series("Coletor", "kPa", 0, Color(0xFFA594F9), 105f) { it.map },
-        Series("Borboleta", "%", 0, Color(0xFF4DA3FF), 100f) { it.throttle }, Series("Potência", "cv", 0, Color(0xFFFF6B6B), 180f) { it.power }, Series("Consumo", "km/L", 1, Color(0xFF4CC38A), 25f) { it.kml }, Series("Água", "°C", 0, Color(0xFFFF8FC7), 130f) { it.coolant },
-    ).filter { s -> p.any { s.get(it) != null } } }
-    if (all.isEmpty() || p.size < 2) { Empty(Ico.CHART, "Sem dados", "Este trajeto não tem leituras"); return }
-    var on by remember { mutableStateOf(all.take(3).map { it.name }.toSet()) }
-    var from by remember { mutableFloatStateOf(0f) }; var zoom by remember { mutableFloatStateOf(1f) }
-    @OptIn(ExperimentalLayoutApi::class)
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { all.forEach { s ->
-        val k = s.name in on
-        Row(Modifier.clip(RoundedCornerShape(9.dp)).background(if (k) c.raised else c.card).clickable { on = if (k) on - s.name else on + s.name }.padding(horizontal = 11.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(9.dp).clip(RoundedCornerShape(5.dp)).background(if (k) s.color else c.line)); Text("  ${s.name}", color = if (k) c.text else c.dim, fontSize = 13.sp)
-        }
-    } }
-    val total = p.last().t.toFloat().coerceAtLeast(1f); val span = total / zoom; val start = from * (total - span)
-    val i = if (cursor in p.indices) cursor else p.size / 2
-    Box(Modifier.weight(1f).fillMaxWidth().padding(vertical = 10.dp).clip(RoundedCornerShape(16.dp)).background(c.card).padding(12.dp)) {
-        Canvas(Modifier.fillMaxSize().pointerInput(p, zoom, from) {
-            fun pick(x: Float) { val t = start + x / size.width * span; onCursor(p.indices.minByOrNull { kotlin.math.abs(p[it].t - t) } ?: 0) }
-            detectTapGestures { pick(it.x) }
-        }.pointerInput(p, zoom, from) { detectDragGestures { ch, _ -> ch.consume(); val t = start + ch.position.x / size.width * span; onCursor(p.indices.minByOrNull { kotlin.math.abs(p[it].t - t) } ?: 0) } }) {
-            for (k in 0..4) drawLine(c.line, Offset(0f, size.height * k / 4), Offset(size.width, size.height * k / 4), 1.dp.toPx())
-            val stride = (p.size / zoom / size.width).toInt().coerceAtLeast(1)
-            for (s in all) if (s.name in on) {
-                val path = Path(); var pen = false
-                for (k in p.indices step stride) {
-                    val v = s.get(p[k]); val x = (p[k].t - start) / span * size.width
-                    if (v == null) { pen = false; continue }
-                    if (x < -60 || x > size.width + 60) { pen = false; continue }
-                    val y = size.height * (1 - (v / s.max).coerceIn(0f, 1f))
-                    if (pen) path.lineTo(x, y) else path.moveTo(x, y); pen = true
-                }
-                drawPath(path, s.color, style = Stroke(2.dp.toPx()))
-                s.get(p[i])?.let { v -> val x = (p[i].t - start) / span * size.width; if (x in 0f..size.width) { val o = Offset(x, size.height * (1 - (v / s.max).coerceIn(0f, 1f))); drawLine(c.text.copy(alpha = 0.35f), Offset(x, 0f), Offset(x, size.height), 1.dp.toPx()); drawCircle(c.text, 6.dp.toPx(), o); drawCircle(s.color, 4.5.dp.toPx(), o) } }
-            }
-        }
-    }
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Tap(Ico.MINUS, "Reduzir", { zoom = (zoom / 2).coerceAtLeast(1f) }); Slider(from, { from = it }, Modifier.weight(1f), enabled = zoom > 1f); Tap(Ico.PLUS, "Ampliar", { zoom = (zoom * 2).coerceAtMost(64f) })
-    }
-    @OptIn(ExperimentalLayoutApi::class)
-    FlowRow(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-        Stat("Tempo", "%d:%02d".format(p[i].t / 60000, p[i].t / 1000 % 60)); all.forEach { s -> Stat(s.name, s.get(p[i])?.let { num(it.toDouble(), s.dec) } ?: "--", unit = s.unit) }
     }
 }
 

@@ -134,7 +134,7 @@ class MathTest {
     @Test fun packerFillsPageWithoutOverlap() {
         for (p in Defaults.presets().flatMap { it.pages }) for (s in Shape.entries) {
             val k = GridPacker.pack(p.cards, s)
-            assertEquals(p.cards.size, k.items.size)
+            assertEquals(CardTree.roots(p.cards).size, k.items.size)
             val cells = HashSet<Pair<Int, Int>>()
             for (i in k.items) for (x in i.x until i.x + i.w) for (y in i.y until i.y + i.h) { assertTrue(cells.add(x to y), "${p.name} $s"); assertTrue(x < 6) }
             if (s == Shape.WIDE) assertEquals(k.rows * 6, cells.size, "${p.name} tem buraco")

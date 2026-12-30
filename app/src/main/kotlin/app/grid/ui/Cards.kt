@@ -39,9 +39,10 @@ fun CardSpec.ico(): Ico = when (type) {
 private fun u(dp: Dp): TextUnit = with(LocalDensity.current) { dp.toSp() }
 
 @Composable
-fun CardBody(card: CardSpec, onMenu: (() -> Unit)?, modifier: Modifier = Modifier) {
+fun CardBody(card: CardSpec, onMenu: (() -> Unit)?, modifier: Modifier = Modifier, arm: Dp = 0.dp, full: Boolean = false) {
     val c = LocalColors.current
     val accent = card.color?.let { Color(it.toInt()) } ?: c.accent
+    if (card.isL) { EllCard(card, accent, arm, full, onMenu, modifier); return }
     BoxWithConstraints(modifier.clip(RoundedCornerShape(14.dp)).background(c.card)) {
         val w = maxWidth; val h = maxHeight
         val flat = h < 150.dp || h < w * 0.5f
@@ -69,6 +70,20 @@ fun CardBody(card: CardSpec, onMenu: (() -> Unit)?, modifier: Modifier = Modifie
     }
 }
 
+/** O L ocupa só os dois braços: o canto livre é dos cards guardados nele. */
+@Composable
+private fun EllCard(card: CardSpec, accent: Color, arm: Dp, full: Boolean, onMenu: (() -> Unit)?, modifier: Modifier) {
+    val c = LocalColors.current; val def = card.sensor?.let { Sensors[it] }
+    val shape = if (full) remember(card.notch, arm) { EllShape(card.notch, arm) } else RoundedCornerShape(14.dp)
+    Box(modifier.clip(shape).background(c.card)) {
+        if (def != null) EllGauge(rememberLive(def, card), accent, card.notch, arm, full)
+        // A curva deixa a quina de fora livre: é ali que ficam os três pontos.
+        if (onMenu != null) Box(Modifier.align(if (card.notch.top) (if (card.notch.left) Alignment.BottomEnd else Alignment.BottomStart) else if (card.notch.left) Alignment.TopEnd else Alignment.TopStart).size(44.dp).clickable(onClickLabel = "Configurar card", onClick = onMenu), if (card.notch.top) (if (card.notch.left) Alignment.BottomEnd else Alignment.BottomStart) else if (card.notch.left) Alignment.TopEnd else Alignment.TopStart) {
+            Icon(Ico.MORE, 20.dp, c.dim, "Configurar ${card.title()}", Modifier.padding(5.dp))
+        }
+    }
+}
+
 @Composable
 private fun SensorCard(card: CardSpec, accent: Color, w: Dp, h: Dp, menu: Boolean) {
     val c = LocalColors.current
@@ -85,14 +100,16 @@ private fun SensorCard(card: CardSpec, accent: Color, w: Dp, h: Dp, menu: Boolea
             if (card.viz == Viz.BAR) BarMeter(live, accent, Modifier.fillMaxWidth().height(bh)) else ShiftLights(live, accent, Modifier.fillMaxWidth().height((h * 0.3f).coerceIn(14.dp, 60.dp)))
         }
         Viz.NUMBER -> Row(Modifier.fillMaxSize().padding(start = 14.dp, end = 14.dp, top = 28.dp, bottom = 6.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-            val s = min(h * 0.5f, w * 0.27f).coerceIn(20.dp, 130.dp)
+            // Número e unidade cabem juntos na largura. Conta pelo menos 4 dígitos para o tamanho não pular enquanto o valor muda.
+            val s = min(min(h * 0.5f, h - 38.dp), (w - 36.dp) / (0.6f * maxOf(4, live.text.length) + 0.32f * def.unit.length)).coerceIn(15.dp, 130.dp)
             Text(live.text, fontSize = u(s), lineHeight = u(s), fontWeight = FontWeight.Bold, color = if (live.alert) c.warn else c.text, maxLines = 1)
-            Text(def.unit, fontSize = u((s * 0.5f).coerceAtMost(26.dp)), color = c.dim, fontWeight = FontWeight.SemiBold)
+            Text(def.unit, fontSize = u((s * 0.5f).coerceAtMost(26.dp)), color = c.dim, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
         }
         Viz.GRAPH -> Column(Modifier.fillMaxSize().padding(start = 12.dp, end = 12.dp, top = 30.dp, bottom = 8.dp)) {
             Row(Modifier.align(Alignment.End), verticalAlignment = Alignment.CenterVertically) { Value(live, (h * 0.15f).coerceIn(18.dp, 40.dp)) }
             Sparkline(live, accent, Modifier.weight(1f))
         }
+        Viz.ELL -> Unit
     }
 }
 

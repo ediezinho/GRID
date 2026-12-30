@@ -3,6 +3,7 @@ package app.grid.data
 import android.content.Context
 import android.util.Log
 import app.grid.alert.Alerts
+import app.grid.core.dash.CardTree
 import app.grid.core.dash.Defaults
 import app.grid.core.model.*
 import app.grid.core.obd.Sensors
@@ -65,7 +66,7 @@ class Store(context: Context, private val scope: CoroutineScope) {
         return s.copy(
             profile = if (s.profile.id.isEmpty()) s.profile.copy(id = newId()) else s.profile,
             pages = s.pages.ifEmpty { Defaults.pages() },
-            presets = s.presets.ifEmpty { Defaults.presets() },
+            presets = s.presets.ifEmpty { Defaults.presets() }.let { l -> if (s.presetsRev < 1 && l.none { it.id == "f_cockpit" }) l + Defaults.cockpit() else l }, presetsRev = 1,
         )
     }
 
@@ -84,14 +85,12 @@ class Store(context: Context, private val scope: CoroutineScope) {
     fun updateCard(pageId: String, cardId: String, f: (CardSpec) -> CardSpec) = editPage(pageId) { p -> p.copy(cards = p.cards.map { if (it.id == cardId) f(it) else it }) }
     fun removeCard(pageId: String, cardId: String) = editPage(pageId) { p -> p.copy(cards = p.cards.filterNot { it.id == cardId }) }
     fun addCard(pageId: String, card: CardSpec) = editPage(pageId) { it.copy(cards = it.cards + card) }
-    fun swapCards(pageId: String, a: String, b: String) = editPage(pageId) { p ->
-        val l = p.cards.toMutableList(); val i = l.indexOfFirst { it.id == a }; val j = l.indexOfFirst { it.id == b }
-        if (i >= 0 && j >= 0) { val x = l[i]; l[i] = l[j]; l[j] = x }
-        p.copy(cards = l)
-    }
+    fun dropCard(pageId: String, card: String, target: String?, notch: Boolean) = editPage(pageId) { p -> p.copy(cards = CardTree.drop(p.cards, card, target, notch)) }
     fun moveCard(from: String, to: String, cardId: String) = update { s ->
         val c = s.pages.firstOrNull { it.id == from }?.cards?.firstOrNull { it.id == cardId } ?: return@update s
-        s.copy(pages = s.pages.map { p -> when (p.id) { from -> p.copy(cards = p.cards - c); to -> p.copy(cards = p.cards + c); else -> p } })
+        // Um L leva junto os cards que estão dentro dele.
+        val all = CardTree.family(s.pages.first { it.id == from }.cards, c); val go = all.map { if (it.id == cardId) it.copy(inside = null) else it }
+        s.copy(pages = s.pages.map { p -> when (p.id) { from -> p.copy(cards = p.cards - all.toSet()); to -> p.copy(cards = p.cards + go); else -> p } })
     }
     fun editPage(id: String, f: (DashPage) -> DashPage) = update { s -> s.copy(pages = s.pages.map { if (it.id == id) f(it) else it }) }
 
@@ -124,6 +123,11 @@ class Store(context: Context, private val scope: CoroutineScope) {
     fun tripFile(id: String) = File(tripsDir, "${safe(id)}.csv")
     fun tripPoints(id: String): List<TripPoint> = runCatching { tripFile(id).useLines { l -> l.mapNotNull(TripPoint::decode).toList() } }.getOrDefault(emptyList())
     fun saveTrip(m: TripMeta) { File(tripsDir, "${safe(m.id)}.json").writeAtomic(GridJson.encodeToString(m)); trips.update { l -> (listOf(m) + l.filterNot { it.id == m.id }).sortedByDescending { it.startedAt } } }
+    fun editTrip(id: String, f: (TripMeta) -> TripMeta) {
+        trips.update { l -> l.map { if (it.id == id) f(it) else it } }
+        val m = trips.value.firstOrNull { it.id == id } ?: return
+        io { synchronized(tripsDir) { File(tripsDir, "${safe(id)}.json").let { if (it.exists()) it.writeAtomic(GridJson.encodeToString(trips.value.firstOrNull { t -> t.id == id } ?: m)) } } }
+    }
     fun deleteTrip(id: String) { trips.update { l -> l.filterNot { it.id == id } }; io { tripFile(id).delete(); File(tripsDir, "${safe(id)}.json").delete() } }
 
     /** Trajeto sem resumo = o aparelho desligou no meio. Reconstrói a partir das amostras. */

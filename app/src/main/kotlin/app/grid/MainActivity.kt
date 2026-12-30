@@ -22,6 +22,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.drawable.toDrawable
@@ -35,6 +36,7 @@ import app.grid.core.model.ThemeMode
 import app.grid.core.model.TripMeta
 import app.grid.core.race.Route
 import app.grid.drive.DriveService
+import app.grid.share.Piece
 import app.grid.ui.*
 import app.grid.update.UpdateState
 import app.grid.update.Updater
@@ -122,7 +124,7 @@ fun darkFor(g: Graph, mode: ThemeMode, system: Boolean): Boolean {
     return when (mode) { ThemeMode.DARK -> true; ThemeMode.LIGHT -> false; ThemeMode.HEADLIGHT -> system; ThemeMode.SUN -> night }
 }
 
-private sealed interface Nav { data object Home : Nav; data object Menu : Nav; data class To(val s: Screen) : Nav; data class Trip(val t: TripMeta) : Nav; data class Course(val r: Route) : Nav }
+private sealed interface Nav { val key get() = when (this) { Home -> "home"; Menu -> "menu"; is To -> "to:$s"; is Trip -> "trip:${t.id}"; is Share -> "share"; is Course -> "course:${r.id}" }; data object Home : Nav; data object Menu : Nav; data class To(val s: Screen) : Nav; data class Trip(val t: TripMeta) : Nav; data class Share(val l: List<TripMeta>, val p: Piece) : Nav; data class Course(val r: Route) : Nav }
 
 @Composable
 fun Root(g: Graph, openAlerts: Boolean = false, onAlerts: () -> Unit = {}) {
@@ -130,24 +132,27 @@ fun Root(g: Graph, openAlerts: Boolean = false, onAlerts: () -> Unit = {}) {
     val s by g.store.state.collectAsState()
     // Lê o mesmo valor que desenha as páginas: contagem e conteúdo mudam juntos, nunca um antes do outro.
     val pager = rememberPagerState { s.pages.size }
-    fun back() { if (stack.size > 1) stack.removeAt(stack.lastIndex) }
+    // Quem volta encontra a lista como deixou: busca, dia aberto e rolagem.
+    val saved = rememberSaveableStateHolder()
+    fun back() { if (stack.size > 1) saved.removeState(stack.removeAt(stack.lastIndex).key) }
     BackHandler(stack.size > 1) { back() }
     LaunchedEffect(openAlerts) { if (openAlerts) { if (stack.last() != Nav.To(Screen.ALERTS)) stack += Nav.To(Screen.ALERTS); onAlerts() } }
     AnimatedContent(stack.last(), transitionSpec = {
         val fwd = if (initialState == Nav.Home || targetState !is Nav.Home && targetState != Nav.Menu) 1 else -1
         (slideInHorizontally(tween(220)) { it / 8 * fwd } + fadeIn(tween(180))) togetherWith (slideOutHorizontally(tween(180)) { -it / 10 * fwd } + fadeOut(tween(120)))
-    }, label = "nav") { n ->
+    }, label = "nav") { n -> saved.SaveableStateProvider(n.key) {
         when (n) {
             Nav.Home -> Dashboard(pager, { stack += Nav.Menu }, { stack += Nav.To(Screen.LINK) }, onAlerts = { stack += Nav.To(Screen.ALERTS) }, hud = s.mirrorHud)
             Nav.Menu -> MenuScreen(::back) { stack += Nav.To(it) }
-            is Nav.Trip -> TripScreen(n.t, ::back)
+            is Nav.Trip -> TripScreen(n.t, { t, p -> stack += Nav.Share(listOf(t), p) }, ::back)
+            is Nav.Share -> ShareScreen(n.l, n.p, ::back)
             is Nav.Course -> RouteScreen(n.r, ::back) { while (stack.size > 1) stack.removeAt(stack.lastIndex) }
             is Nav.To -> when (n.s) {
-                Screen.ROUTES -> RoutesScreen(::back) { stack += Nav.Course(it) }; Screen.TRIPS -> TripsScreen(::back) { stack += Nav.Trip(it) }
+                Screen.ROUTES -> RoutesScreen(::back) { stack += Nav.Course(it) }; Screen.TRIPS -> TripsScreen(::back, { stack += Nav.Share(it, Piece.MAP) }) { stack += Nav.Trip(it) }
                 Screen.FUEL -> FuelScreen(::back); Screen.DIAG -> DiagScreen(::back); Screen.SENSORS -> SensorsScreen(::back); Screen.PILOT -> PilotScreen(::back)
                 Screen.PRESETS -> PresetsScreen(::back); Screen.LINK -> LinkScreen(::back); Screen.SETTINGS -> SettingsScreen(::back)
                 Screen.ALERTS -> AlertsScreen(::back) { stack += Nav.To(it) }
             }
         }
-    }
+    } }
 }

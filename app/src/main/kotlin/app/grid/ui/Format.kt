@@ -19,7 +19,7 @@ fun dateTime(ms: Long): String = SimpleDateFormat("dd/MM · HH:mm", Br).format(D
 
 fun lapTime(ms: Long): String { val m = ms / 60000; val s = ms / 1000 % 60; return if (m > 0) "%d:%02d.%02d".format(m, s, ms % 1000 / 10) else "%d.%02d".format(s, ms % 1000 / 10) }
 fun delta(ms: Long): String = (if (ms > 0) "+" else "−") + num(abs(ms) / 1000.0, 2)
-fun duration(ms: Long): String { val m = ms / 60000; return if (m >= 60) "${m / 60} h ${m % 60} min" else "$m min" }
+fun duration(ms: Long): String { val m = ms / 60000; return if (m >= 60) "%dh%02d".format(m / 60, m % 60) else "$m min" }
 
 fun parseNum(s: String): Double? = s.trim().replace(" ", "").let { if (',' in it) it.replace(".", "").replace(',', '.') else it }.toDoubleOrNull()
 

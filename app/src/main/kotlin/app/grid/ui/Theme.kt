@@ -75,17 +75,16 @@ fun GridTheme(graph: Graph, accent: Long, dark: Boolean, content: @Composable ()
 private val icoCache = HashMap<Ico, androidx.compose.ui.graphics.Path>()
 
 @Composable
-fun Icon(i: Ico, size: Dp, tint: Color = LocalColors.current.text, label: String? = null, modifier: Modifier = Modifier) {
+fun Icon(i: Ico, size: Dp, tint: Color = LocalColors.current.text, label: String? = null, modifier: Modifier = Modifier, fill: Boolean = false) {
     val p = remember(i) { icoCache.getOrPut(i) { PathParser().parsePathString(i.d).toPath() } }
     Canvas(modifier.size(size).then(if (label != null) Modifier.semantics { contentDescription = label } else Modifier)) {
-        scale(this.size.width / 24f, pivot = androidx.compose.ui.geometry.Offset.Zero) { drawPath(p, tint, style = Stroke(2.1f, cap = StrokeCap.Round, join = StrokeJoin.Round)) }
+        scale(this.size.width / 24f, pivot = androidx.compose.ui.geometry.Offset.Zero) { if (fill) drawPath(p, tint); drawPath(p, tint, style = Stroke(2.1f, cap = StrokeCap.Round, join = StrokeJoin.Round)) }
     }
 }
 
-val LogoRed = Color(0xFFF2141E)
 
 @Composable
-fun Logo(height: Dp, color: Color = LocalColors.current.text, accent: Color = LogoRed) {
+fun Logo(height: Dp, color: Color = LocalColors.current.text, accent: Color = color) {
     val ps = remember { LogoPath.letters.map { PathParser().parsePathString(it).toPath() } }
     Canvas(Modifier.size(height * LogoPath.WIDTH / 100f, height).semantics { contentDescription = "GRID" }) {
         val k = size.height / 100f

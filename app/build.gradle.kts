@@ -11,7 +11,7 @@ plugins {
 val keys = Properties().apply { rootProject.file("keystore.properties").takeIf { it.exists() }?.inputStream()?.use(::load) }
 fun key(name: String): String? = keys.getProperty(name) ?: System.getenv("GRID_" + name.uppercase())
 
-val versionText = "0.1.2"
+val versionText = "0.1.3"
 
 android {
     namespace = "app.grid"
@@ -77,6 +77,10 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.10.0")
     implementation("androidx.savedstate:savedstate-ktx:1.4.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
+    // Só para montar o vídeo compartilhado: corta, enquadra e aplica a arte por cima.
+    implementation("androidx.media3:media3-transformer:1.11.2")
+    implementation("androidx.media3:media3-effect:1.11.2")
+    implementation("androidx.exifinterface:exifinterface:1.4.1")
     implementation("androidx.car.app:app:1.7.0")
     implementation("androidx.car.app:app-projected:1.7.0")
 

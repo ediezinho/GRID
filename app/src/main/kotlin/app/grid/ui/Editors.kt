@@ -13,6 +13,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.grid.core.dash.CardTree
 import app.grid.core.model.*
 import app.grid.core.obd.ObdState
 import app.grid.core.obd.S
@@ -25,6 +26,7 @@ import app.grid.data.newId
 private fun sizeFor(t: CardType, v: Viz): Pair<Int, Int> = when {
     t == CardType.SENSOR && v in setOf(Viz.BAR, Viz.NUMBER) -> 2 to 2
     t == CardType.SENSOR && v == Viz.LEDS -> 4 to 2
+    t == CardType.SENSOR && v == Viz.ELL -> 6 to 6
     t == CardType.SENSOR && v == Viz.GRAPH -> 3 to 3
     t == CardType.SHIFT -> 4 to 2
     t == CardType.TRIP || t == CardType.RACE -> 2 to 3
@@ -43,6 +45,13 @@ fun CardEditor(pageId: String, card: CardSpec, onClose: () -> Unit) {
             Action("Trocar sensor", { picking = true }, Modifier.fillMaxWidth(), Ico.REFRESH, primary = false)
             Heading("Visual")
             Choice(Viz.entries, card.viz, { it.label }, { v -> val (w, h) = sizeFor(CardType.SENSOR, v); set { it.copy(viz = v, w = if (it.viz == v) it.w else w, h = if (it.viz == v) it.h else h) } })
+            if (card.isL) {
+                Heading("Espaço livre do L")
+                Choice(Notch.entries, card.notch, { it.label }, { v -> set { it.copy(notch = v) } })
+                Dim("No modo de edição, arraste outros cards para dentro desse espaço. Eles se ajustam sozinhos.")
+                Heading("Espessura")
+                Choice(listOf(0, 1, 2), card.thick, { listOf("Fina", "Média", "Grossa")[it] }, { v -> set { it.copy(thick = v) } })
+            }
             if (def != null) {
                 Heading("Escala")
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -82,6 +91,10 @@ fun CardEditor(pageId: String, card: CardSpec, onClose: () -> Unit) {
         Heading(if (card.type == CardType.SHIFT) "Cor do ícone" else "Cor deste card")
         ColorPicker(card.color ?: s.accent) { v -> set { it.copy(color = if (v == s.accent) null else v) } }
         if (card.color != null) Action("Usar a cor do app", { set { it.copy(color = null) } }, primary = false)
+        val page = s.pages.firstOrNull { it.id == pageId }?.cards.orEmpty()
+        val holder = page.firstOrNull { it.id == card.inside && it.isL }
+        if (holder != null) Action("Tirar de dentro do L", { g.store.dropCard(pageId, card.id, null, false); onClose() }, icon = Ico.MOVE, primary = false)
+        else page.filter { it.isL && CardTree.drop(page, card.id, it.id, true) !== page }.forEach { l -> Action("Colocar dentro do L de ${l.title()}", { g.store.dropCard(pageId, card.id, l.id, true); onClose() }, icon = Ico.MOVE, primary = false) }
         if (moving) { Heading("Mover para"); Choice(s.pages.filter { it.id != pageId }, null, { it?.name ?: "" }, { p -> p?.let { g.store.moveCard(pageId, it.id, card.id) }; onClose() }) }
         @OptIn(ExperimentalLayoutApi::class)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -132,6 +145,9 @@ fun AddCard(onClose: () -> Unit, onAdd: (CardSpec) -> Unit) {
     }
     val c = LocalColors.current
     Sheet("Adicionar card", onClose) {
+        for ((id, t) in listOf(S.RPM to "Conta-giros em L", S.V to "Velocímetro em L")) Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(c.raised).clickable { onAdd(CardSpec(newId(), sensor = id, viz = Viz.ELL, w = 6, h = 6)) }.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Ico.ELL, 24.dp, c.accentText); Column(Modifier.padding(start = 14.dp)) { Text(t, fontWeight = FontWeight.SemiBold); Dim("Abraça outros cards: você encaixa o que quiser dentro dele") }
+        }
         val sub = mapOf(CardType.SENSOR to "Qualquer dado da ECU, do GPS ou calculado", CardType.GMETER to "Aceleração, frenagem e curva", CardType.MAP to "Ruas ao redor e o caminho feito", CardType.CAMERA to "Ré, frontal ou do aparelho, com gravação",
             CardType.TRIP to "Distância, consumo, custo e tempo", CardType.ACCEL to "0 a 100, retomadas, 201 m e 402 m", CardType.RACE to "Cronômetro e fantasma do melhor tempo", CardType.SHIFT to "Luzes do verde ao vermelho e aviso de avançar ou reduzir")
         CardType.entries.forEach { t ->
@@ -150,7 +166,7 @@ fun PageEditor(onGo: (String) -> Unit, onClose: () -> Unit) {
     Sheet("Páginas", onClose) {
         s.pages.forEachIndexed { i, p ->
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(c.raised).clickable { onGo(p.id); onClose() }.padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f).padding(vertical = 6.dp)) { Text(p.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis); Dim("${p.cards.size} cards") }
+                Column(Modifier.weight(1f).padding(vertical = 6.dp)) { Text(p.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis); Dim(if (p.cards.size == 1) "1 card" else "${p.cards.size} cards") }
                 Tap(Ico.WRENCH, "Renomear ${p.name}", { naming = p }, size = 18.dp)
                 if (i > 0) Tap(Ico.BACK, "Mover ${p.name} para antes", { g.store.update { st -> st.copy(pages = st.pages.toMutableList().apply { add(i - 1, removeAt(i)) }) } }, size = 20.dp)
                 if (s.pages.size > 1) Tap(Ico.TRASH, "Apagar ${p.name}", { g.store.update { st -> st.copy(pages = st.pages.filterNot { it.id == p.id }) } }, size = 18.dp, tint = c.warn)

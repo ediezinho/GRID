@@ -1,5 +1,11 @@
 package app.grid.ui
 
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.foundation.text.KeyboardActions
 import android.graphics.drawable.ColorDrawable
 import android.os.Build
 import android.view.Window
@@ -38,8 +44,8 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 
 @Composable
-fun Tap(i: Ico, label: String, onClick: () -> Unit, modifier: Modifier = Modifier, tint: Color = LocalColors.current.text, size: Dp = 22.dp, box: Dp = 48.dp) =
-    Box(modifier.size(box).clip(CircleShape).clickable(role = Role.Button, onClickLabel = label, onClick = onClick), Alignment.Center) { Icon(i, size, tint, label) }
+fun Tap(i: Ico, label: String, onClick: () -> Unit, modifier: Modifier = Modifier, tint: Color = LocalColors.current.text, size: Dp = 22.dp, box: Dp = 48.dp, fill: Boolean = false) =
+    Box(modifier.size(box).clip(CircleShape).clickable(role = Role.Button, onClickLabel = label, onClick = onClick), Alignment.Center) { Icon(i, size, tint, label, fill = fill) }
 
 @Composable
 fun Action(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, icon: Ico? = null, primary: Boolean = true, danger: Boolean = false, enabled: Boolean = true) {
@@ -133,9 +139,17 @@ fun Confirm(title: String, text: String, action: String, onDismiss: () -> Unit, 
 }
 
 @Composable
-fun Prompt(title: String, label: String, initial: String, action: String, onDismiss: () -> Unit, onOk: (String) -> Unit) {
-    var t by remember { mutableStateOf(initial) }
-    Sheet(title, onDismiss) { Field(label, t, { t = it.take(60) }); Action(action, { onOk(t.trim()); onDismiss() }, enabled = t.isNotBlank()) }
+fun Prompt(title: String, label: String, initial: String, action: String, onDismiss: () -> Unit, blank: Boolean = false, onOk: (String) -> Unit) {
+    // Abre com o texto selecionado: digitar já substitui o nome antigo.
+    var t by remember { mutableStateOf(TextFieldValue(initial, TextRange(0, initial.length))) }
+    val focus = remember { FocusRequester() }
+    fun done() { if (blank || t.text.isNotBlank()) { onOk(t.text.trim()); onDismiss() } }
+    Sheet(title, onDismiss) {
+        OutlinedTextField(t, { if (it.text.length <= 60) t = it }, Modifier.fillMaxWidth().focusRequester(focus), label = { Text(label) }, singleLine = true, shape = RoundedCornerShape(12.dp),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { done() }))
+        Action(action, ::done, enabled = blank || t.text.isNotBlank())
+        LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

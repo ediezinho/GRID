@@ -64,16 +64,16 @@ fun rememberLive(def: SensorDef, card: CardSpec): Live {
 @Composable
 fun Live.sweep(): State<Float> = animateFloatAsState(value?.let(::frac) ?: 0f, spring(dampingRatio = 1f, stiffness = 160f), label = def.id)
 
-private fun Density.styleFor(px: Float, color: Color, w: FontWeight = FontWeight.SemiBold, family: androidx.compose.ui.text.font.FontFamily = Saira) =
+internal fun Density.styleFor(px: Float, color: Color, w: FontWeight = FontWeight.SemiBold, family: androidx.compose.ui.text.font.FontFamily = Saira) =
     TextStyle(fontFamily = family, fontWeight = w, color = color, fontSize = px.toSp(), fontFeatureSettings = "tnum")
-private typealias Density = androidx.compose.ui.unit.Density
+internal typealias Density = androidx.compose.ui.unit.Density
 
-private fun DrawScope.centered(m: TextMeasurer, s: String, st: TextStyle, c: Offset) {
+internal fun DrawScope.centered(m: TextMeasurer, s: String, st: TextStyle, c: Offset) {
     val r = m.measure(s, st, maxLines = 1); drawText(r, topLeft = Offset(c.x - r.size.width / 2f, c.y - r.size.height / 2f))
 }
 
 /** Tamanho de letra em que o texto cabe na largura. */
-private fun Density.fit(m: TextMeasurer, s: String, px: Float, maxW: Float, st: (Float) -> TextStyle): TextStyle {
+internal fun Density.fit(m: TextMeasurer, s: String, px: Float, maxW: Float, st: (Float) -> TextStyle): TextStyle {
     val w = m.measure(s, st(px), maxLines = 1).size.width
     return if (w <= maxW) st(px) else st(px * maxW / w)
 }
