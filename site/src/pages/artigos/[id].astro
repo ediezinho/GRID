@@ -1,0 +1,25 @@
+---
+import "../../styles/texto.css";
+import { getCollection, render } from "astro:content";
+import Base from "../../layouts/Base.astro";
+import Capa from "../../components/Capa.astro";
+import CardArtigo from "../../components/CardArtigo.astro";
+export async function getStaticPaths() { const l = await getCollection("artigos"); return l.map((artigo) => ({ params: { id: artigo.id }, props: { artigo, outros: l.filter((x) => x.id !== artigo.id).slice(0, 3) } })); }
+const { artigo, outros } = Astro.props; const { Content } = await render(artigo); const d = artigo.data;
+const abs = (p: string) => new URL(p, Astro.site).href; const url = abs(`/artigos/${artigo.id}`); const iso = (x: Date) => x.toISOString().slice(0, 10);
+const quando = (x: Date) => x.toLocaleDateString("pt-BR", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+const schemas = [
+  { "@type": "BlogPosting", "@id": `${url}#artigo`, headline: d.titulo, description: d.resumo, image: abs(`/og/${d.capa}.png`), datePublished: iso(d.data), dateModified: iso(d.atualizado ?? d.data), inLanguage: "pt-BR", mainEntityOfPage: url, author: { "@id": abs("/#org") }, publisher: { "@id": abs("/#org") }, ...(d.fontes.length ? { citation: d.fontes.map((f) => f.url) } : {}) },
+  { "@type": "BreadcrumbList", itemListElement: [["Início", abs("/")], ["Artigos", abs("/artigos")], [d.titulo, url]].map(([name, item], i) => ({ "@type": "ListItem", position: i + 1, name, item })) },
+];
+---
+<Base titulo={`${d.titulo} | PITDASH`} resumo={d.resumo} imagem={`/og/${d.capa}.png`} tipo="article" schemas={schemas}>
+  <article class="leitura"><div class="wrap">
+    <nav class="migalha" aria-label="Você está em"><a href="/">Início</a> / <a href="/artigos">Artigos</a></nav>
+    <h1>{d.titulo}</h1><p class="lead">{d.resumo}</p><time datetime={iso(d.data)}>{quando(d.data)}{d.atualizado && `, atualizado em ${quando(d.atualizado)}`}</time>
+    <div class="banner"><Capa tipo={d.capa} /></div>
+    <div class="prosa"><Content /></div>
+    {d.fontes.length > 0 && <aside class="fontes">Fontes<ul>{d.fontes.map((f) => <li><a href={f.url} rel="noopener">{f.nome}</a></li>)}</ul></aside>}
+  </div></article>
+  <section class="outros"><div class="wrap"><h2>Leia também</h2><div class="lista">{outros.map((a) => <CardArtigo artigo={a} />)}</div></div></section>
+</Base>

@@ -1,0 +1,6 @@
+---
+/** Vídeo mudo em repetição, no lugar de um GIF: mesma cara, uma fração do peso. Só carrega e toca quando aparece na tela. */
+interface Props { nome: string; w: number; h: number; alt: string; pressa?: boolean }
+const { nome, w, h, alt, pressa } = Astro.props;
+---
+<video class="clipe" width={w} height={h} poster={`/media/${nome}.webp`} data-src={`/media/${nome}.mp4`} data-pressa={pressa} muted loop playsinline preload="none" role="img" aria-label={alt}></video>

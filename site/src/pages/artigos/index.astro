@@ -1,0 +1,13 @@
+---
+import "../../styles/texto.css";
+import { getCollection } from "astro:content";
+import Base from "../../layouts/Base.astro";
+import CardArtigo from "../../components/CardArtigo.astro";
+const artigos = (await getCollection("artigos")).sort((a, b) => +b.data.data - +a.data.data || a.id.localeCompare(b.id));
+const abs = (p: string) => new URL(p, Astro.site).href;
+const resumo = "Artigos curtos sobre OBD2, códigos de falha, consumo e como usar o PITDASH no carro.";
+const schemas = [{ "@type": "Blog", "@id": abs("/artigos#blog"), name: "Artigos do PITDASH", description: resumo, url: abs("/artigos"), inLanguage: "pt-BR", publisher: { "@id": abs("/#org") }, blogPost: artigos.map((a) => ({ "@type": "BlogPosting", headline: a.data.titulo, url: abs(`/artigos/${a.id}`), datePublished: a.data.data.toISOString().slice(0, 10) })) }];
+---
+<Base titulo="Artigos sobre OBD2 e o seu carro | PITDASH" resumo={resumo} schemas={schemas}>
+  <section class="leitura"><div class="wrap"><h1>Para entender o seu carro</h1><p class="lead">Textos curtos sobre OBD2, falhas, consumo e o próprio app.</p><div class="lista">{artigos.map((a) => <CardArtigo artigo={a} />)}</div></div></section>
+</Base>

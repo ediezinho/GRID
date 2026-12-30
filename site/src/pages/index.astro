@@ -1,0 +1,152 @@
+---
+import { getCollection } from "astro:content";
+import "../styles/home.css";
+import Base from "../layouts/Base.astro";
+import Icone from "../components/Icone.astro";
+import Clipe from "../components/Clipe.astro";
+import Diagrama from "../components/Diagrama.astro";
+import CardArtigo from "../components/CardArtigo.astro";
+import { APK, GITHUB, LINKS, RESUMO } from "../config";
+import { DUVIDAS } from "../data/duvidas";
+import { PISTA, LARGURA, ALTURA } from "../data/pista";
+import type { Icone as Ico } from "../data/icones";
+
+const artigos = (await getCollection("artigos")).sort((a, b) => +b.data.data - +a.data.data).slice(0, 3);
+const mais: [Ico, string, string][] = [
+  ["CAMERA", "Câmera no painel", "A câmera do aparelho vira um card, com gravação."],
+  ["BELL", "Alertas", "Motor quente, bateria sem carga, falha nova ou recorde. Tudo fica registrado."],
+  ["FUEL", "Abastecimentos", "Anote na bomba e o cálculo de consumo se corrige sozinho."],
+  ["ELL", "Instrumento em L", "O conta-giros abraça os outros cards, como nos painéis de moto."],
+  ["LIST", "Presets", "Um painel para a rua, outro para a noite, outro para a pista."],
+  ["WRENCH", "Sensores próprios", "Crie um sensor com comando e fórmula para dados fora do padrão."],
+];
+const cores: [string, string, string, string][] = [["vermelho", "Vermelho", "#e10600", "#fff"], ["ciano", "Ciano", "#00d5c0", "#08090a"], ["amarelo", "Amarelo", "#ffd600", "#08090a"], ["azul", "Azul", "#2e9bff", "#08090a"], ["verde", "Verde", "#b6ff00", "#08090a"], ["rosa", "Rosa", "#ff2e93", "#08090a"]];
+const abs = (p: string) => new URL(p, Astro.site).href;
+const passos = [["Instale o app", "Baixe o APK no aparelho, abra e permita a instalação quando o Android pedir."], ["Encaixe o leitor", "O conector fica embaixo do painel, do lado do motorista. Ligue a chave."], ["Toque em Conectar", "Escolha o leitor na lista. Se pedir senha, tente 1234 ou 0000."]];
+const schemas = [
+  { "@type": "SoftwareApplication", "@id": abs("/#app"), name: "PITDASH", description: RESUMO, url: abs("/"), applicationCategory: "UtilitiesApplication", operatingSystem: "Android 7.0 ou mais novo", inLanguage: "pt-BR", downloadUrl: APK, image: abs("/icon-512.png"), screenshot: ["cor_ciano_escuro", "mapa", "trajeto"].map((n) => abs(`/media/${n}.webp`)), offers: { "@type": "Offer", price: "0", priceCurrency: "BRL" }, publisher: { "@id": abs("/#org") }, featureList: ["Painel OBD2 personalizável", "Minimapa com a rota", "Registro de trajetos", "Leitura de códigos de falha", "Cálculo de consumo", "Percursos com fantasma"] },
+  { "@type": "HowTo", name: "Como usar o PITDASH no carro", step: passos.map(([name, text], i) => ({ "@type": "HowToStep", position: i + 1, name, text })) },
+  { "@type": "FAQPage", "@id": abs("/#duvidas"), mainEntity: DUVIDAS.map(([q, a]) => ({ "@type": "Question", name: q, acceptedAnswer: { "@type": "Answer", text: a.replace(/<[^>]+>/g, "") } })) },
+];
+---
+<Base titulo="PITDASH: painel OBD2 para o seu carro no celular" schemas={schemas}>
+  <section class="hero">
+    <canvas id="estrada" aria-hidden="true"></canvas>
+    <div class="wrap texto">
+      <h1>O painel do seu carro, do seu jeito</h1>
+      <p class="lead">Ligue um leitor OBD2 e veja giro, velocidade, consumo, mapa e falhas no celular ou na multimídia. Grátis e sem anúncios.</p>
+      <div class="row">
+        <a class="btn" href="#baixar"><Icone nome="DOWNLOAD" /> Baixar para Android</a>
+        <a class="btn ghost" href="#recursos">Ver o que ele faz</a>
+      </div>
+    </div>
+    <div class="wrap palco">
+      <div class="tela">
+        <Clipe nome="abertura" w={1280} h={750} pressa alt="O PITDASH andando: conta-giros em L, velocidade, temperatura e consumo, com a cor do painel mudando" />
+      </div>
+      <p class="nota">Tela real do app, com um carro simulado. <button id="pausa" type="button" aria-pressed="false">Pausar animações</button></p>
+    </div>
+  </section>
+
+  <section id="como-funciona" class="como">
+    <div class="wrap">
+      <div class="head"><h2>Do conector do carro para a sua tela</h2><p class="lead">O carro já mede tudo isso. O leitor lê, o PITDASH junta com o GPS do aparelho e desenha.</p></div>
+      <Diagrama em="deitado" /><Diagrama em="pe" />
+      <p class="lead obs">Ainda não tem leitor? O app funciona só com GPS e força G, e tem uma demonstração com carro simulado.</p>
+    </div>
+  </section>
+
+  <section id="recursos" class="recursos">
+    <div class="wrap">
+      <div class="head"><h2>Monte do jeito que você dirige</h2><p class="lead">Cada informação é um card. Arraste, aumente, troque o visual, e o resto se encaixa sozinho.</p></div>
+      <div class="mosaico">
+        <article class="larga rise"><Clipe nome="encaixe" w={1024} h={600} alt="Um dedo arrasta o card de velocidade para dentro do conta-giros e os outros cards se ajustam" /><div><h3>Tudo se encaixa</h3><p>Arraste um card para dentro do outro. Não sobra buraco em nenhuma tela, da vertical à multimídia.</p></div></article>
+        <article class="alta rise"><Clipe nome="celular" w={480} h={1040} alt="No celular, o dedo passa entre as páginas de painel, performance, mapa e consumo" /><div><h3>Páginas que passam com o dedo</h3><p>Painel, performance, mapa, consumo. Crie quantas quiser.</p></div></article>
+        <article class="meia rise"><Clipe nome="forca" w={800} h={586} alt="Medidor de força G e arco de potência em movimento" /><div><h3>Força G e potência</h3><p>Sinta a curva e veja o número.</p></div></article>
+        <article class="meia rise"><Clipe nome="consumo" w={800} h={586} alt="Gráfico de km por litro, média e custo do trajeto" /><div><h3>Consumo em km/L e em reais</h3><p>Agora, na média e quanto já custou.</p></div></article>
+        <article class="cheia rise"><div><h3>Luzes de troca de marcha</h3><p>Do verde ao vermelho conforme o giro sobe, com aviso para avançar ou reduzir.</p></div><Clipe nome="marcha" w={960} h={234} alt="Luzes de troca acendendo do verde ao vermelho" /></article>
+        <article class="larga mapa rise"><Clipe nome="mapa" w={1024} h={600} alt="Minimapa girando com o carro, com o caminho feito pintado" /><div><h3>Minimapa com o caminho feito</h3><p>O mapa gira com você e pinta a rota desde que o motor ligou. As regiões por onde você passa ficam guardadas para usar sem internet.</p></div></article>
+        <article class="retrato rise"><img src="/media/alertas.webp" width="540" height="1170" loading="lazy" alt="Lista de alertas com os códigos P0171 e P0420 explicados" /><div><h3>A luz acendeu? Descubra por quê</h3><p>Lê o código da central, explica em português e apaga quando você mandar.</p></div></article>
+      </div>
+      <ul class="mais">{mais.map(([i, t, d]) => <li><Icone nome={i} t={26} /><h3>{t}</h3><p>{d}</p></li>)}</ul>
+    </div>
+  </section>
+
+  <section class="cores" id="cores" style={`--campo:${cores[0][2]};--sobre:${cores[0][3]}`}>
+    <div class="wrap">
+      <div class="escolha">
+        <h2>Pinte com a cor do seu carro</h2>
+        <p>Toque numa cor. No app são 12 prontas, mais o ajuste fino, e cada card pode ter a sua.</p>
+        <div class="tintas" role="group" aria-label="Cor do painel">{cores.map(([id, n, h], i) => <button type="button" data-cor={id} data-hex={h} data-sobre={cores[i][3]} aria-pressed={i === 0} style={`--c:${h}`}><span class="sr">{n}</span></button>)}</div>
+        <div class="temas" role="group" aria-label="Tema"><button type="button" data-tema="escuro" aria-pressed="true"><Icone nome="MOON" t={19} /> Escuro</button><button type="button" data-tema="claro" aria-pressed="false"><Icone nome="SUN" t={19} /> Claro</button></div>
+        <p class="dica">O tema também muda sozinho com o farol, o sistema ou o pôr do sol.</p>
+      </div>
+      <img id="amostra" src="/media/cor_vermelho_escuro.webp" width="1200" height="704" loading="lazy" alt="Painel do PITDASH na cor escolhida, com conta-giros, velocímetro, mapa, borboleta e temperatura" />
+    </div>
+  </section>
+
+  <section class="corrida" id="percursos">
+    <div class="wrap grade">
+      <div class="pista">
+        <svg viewBox={`0 0 ${LARGURA} ${ALTURA}`} role="img" aria-label="Traçado de Interlagos com dois carros: você e o fantasma da sua melhor volta">
+          <path d={PISTA} class="asfalto" /><path d={PISTA} class="linha" /><path d={PISTA} class="feito" id="tracado" pathLength="1" />
+          <g id="fantasma"><circle r="10" /><text x="17" y="6">fantasma</text></g><g id="voce"><circle r="13" /><text x="20" y="6">você</text></g>
+        </svg>
+        <output id="dif" aria-hidden="true">−0,00 s</output>
+      </div>
+      <div>
+        <h2>Corra contra a sua melhor volta</h2>
+        <p class="lead">Marque a largada, dirija e o percurso está criado, em circuito ou ponto a ponto. O fantasma do seu melhor tempo anda no mapa e a diferença aparece ao vivo.</p>
+        <Clipe nome="corrida" w={1024} h={600} alt="Tela de corrida com mapa, cronômetro e diferença para o fantasma" />
+        <p class="aviso"><Icone nome="FLAG" /> Tempos e arrancadas são para pista fechada. Na rua, respeite o limite e monte o painel com o carro parado.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="mostrar">
+    <div class="wrap grade">
+      <div><h2>Mostre o rolê, não o seu endereço</h2><p class="lead">O trajeto vira imagem ou vídeo com mapa, gráfico e números sobre a sua foto. Os 300 metros em volta da saída e da chegada ficam escondidos.</p>
+        <ul><li><Icone nome="CHECK" /> Story, post ou quadrado</li><li><Icone nome="CHECK" /> Fundo com foto, vídeo, mapa, cor ou transparente</li><li><Icone nome="CHECK" /> Trajetos separados por dia, com nome, favoritos e busca</li></ul></div>
+      <div class="leque"><img src="/media/post_grafico.webp" width="640" height="800" loading="lazy" alt="Post claro com mapa, gráfico de velocidade e números do trajeto" /><img src="/media/quadrado_cor.webp" width="640" height="640" loading="lazy" alt="Imagem vermelha com o traçado em branco" /><img src="/media/story_mapa.webp" width="540" height="960" loading="lazy" alt="Story com o mapa do trajeto" /></div>
+    </div>
+  </section>
+
+  <section class="mais-recentes">
+    <div class="wrap"><div class="head linha"><h2>Para entender o seu carro</h2><a href="/artigos">Todos os artigos</a></div><div class="artigos">{artigos.map((a) => <CardArtigo artigo={a} />)}</div></div>
+  </section>
+
+  <section id="baixar" class="baixar">
+    <div class="wrap grade">
+      <div>
+        <h2>Baixe e ligue o motor</h2>
+        <p class="lead">Para celular ou multimídia com Android 7 ou mais novo. O app está no começo: se algo falhar no seu carro, <a href={`${GITHUB}/issues`} rel="noopener">conte para a gente</a>.</p>
+        <div class="row">
+          <a class="btn" id="apk" href={APK} rel="noopener"><Icone nome="DOWNLOAD" /> Baixar o APK <small id="versao"></small></a>
+        </div>
+        <div class="lojas">
+          {[["Google Play", LINKS.play, "É por ela que o Android Auto vai funcionar"], ["App Store", LINKS.appStore, "Versão para iPhone nos planos"]].map(([n, l, d]) => <div>
+            {l ? <a class="btn" href={l} rel="noopener">{n}</a> : <button class="btn" type="button" disabled>{n} <small>em breve</small></button>}<p>{d}</p></div>)}
+        </div>
+      </div>
+      <ol>{passos.map(([t, d]) => <li><h3>{t}</h3><p>{d}</p></li>)}</ol>
+    </div>
+  </section>
+
+  <section id="apoie" class="apoie">
+    <div class="wrap grade">
+      <svg class="tanque" viewBox="0 0 400 250" aria-hidden="true">
+        <path d="M50 210A150 150 0 0 1 350 210" class="arco" /><path d="M50 210A150 150 0 0 1 88 110" class="reserva" />
+        {Array.from({ length: 9 }, (_, i) => { const a = Math.PI * (1 - i / 8), r = i % 4 ? 122 : 112; return <path d={`M${200 + 134 * Math.cos(a)} ${210 - 134 * Math.sin(a)}L${200 + r * Math.cos(a)} ${210 - r * Math.sin(a)}`} class="marca" />; })}
+        <text x="50" y="244">E</text><text x="350" y="244">F</text>
+        <g class="agulha"><path d="M200 218 92 210 200 202Z" /></g><circle cx="200" cy="210" r="17" />
+      </svg>
+      <div><h2>Ajude a encher o tanque</h2><p>O PITDASH é grátis e não tem anúncios. O apoio ajuda a pagar as taxas das lojas de aplicativos e o tempo de desenvolvimento.</p>
+        {LINKS.doacao ? <a class="btn" href={LINKS.doacao} rel="noopener">Fazer uma doação</a> : <button class="btn" type="button" disabled>Fazer uma doação <small>em breve</small></button>}
+        <p class="outra">Não custa nada ajudar também <a href={`${GITHUB}/issues`} rel="noopener">avisando um problema</a> ou mostrando para um amigo.</p></div>
+    </div>
+  </section>
+
+  <section id="duvidas">
+    <div class="wrap grade duv"><h2>Dúvidas comuns</h2><div>{DUVIDAS.map(([q, a]) => <details><summary>{q}</summary><p set:html={a} /></details>)}</div></div>
+  </section>
+</Base>

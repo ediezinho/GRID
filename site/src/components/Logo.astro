@@ -1,0 +1,6 @@
+---
+import { LETRAS } from "../data/logo";
+interface Props { altura?: number; class?: string }
+const { altura = 20, class: c } = Astro.props;
+---
+<svg class={c} height={altura} width={altura * 7.007} viewBox="0 -1.3 700.7 102.6" fill="currentColor" role="img" aria-label="PITDASH">{LETRAS.map((d) => <path d={d} />)}</svg>

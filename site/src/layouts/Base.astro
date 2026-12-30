@@ -1,0 +1,53 @@
+---
+import "../styles/base.css";
+import fonte from "@fontsource-variable/saira/files/saira-latin-standard-normal.woff2?url";
+import Topo from "../components/Topo.astro";
+import Rodape from "../components/Rodape.astro";
+import { NOME, RESUMO, GITHUB } from "../config";
+interface Props { titulo: string; resumo?: string; imagem?: string; tipo?: "website" | "article"; schemas?: object[]; indexar?: boolean }
+const { titulo, resumo = RESUMO, imagem = "/og/pitdash.png", tipo = "website", schemas = [], indexar = true } = Astro.props;
+const abs = (p: string) => new URL(p, Astro.site).href;
+const url = abs(Astro.url.pathname.replace(/\.html$/, "").replace(/\/index$/, "/").replace(/(.)\/$/, "$1"));
+const grafo = {
+  "@context": "https://schema.org",
+  "@graph": [
+    { "@type": "Organization", "@id": abs("/#org"), name: NOME, url: abs("/"), logo: { "@type": "ImageObject", url: abs("/icon-512.png"), width: 512, height: 512 }, sameAs: [GITHUB] },
+    { "@type": "WebSite", "@id": abs("/#site"), name: NOME, url: abs("/"), description: RESUMO, inLanguage: "pt-BR", publisher: { "@id": abs("/#org") } },
+    ...schemas,
+  ],
+};
+// "<" escapado para o texto nunca fechar a tag.
+const json = JSON.stringify(grafo).replace(/</g, "\\u003c");
+---
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{titulo}</title>
+    <meta name="description" content={resumo} />
+    {indexar ? <link rel="canonical" href={url} /> : <meta name="robots" content="noindex" />}
+    <meta name="theme-color" content="#08090a" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/icon-180.png" />
+    <link rel="preload" href={fonte} as="font" type="font/woff2" crossorigin />
+    <meta property="og:type" content={tipo} />
+    <meta property="og:site_name" content={NOME} />
+    <meta property="og:locale" content="pt_BR" />
+    <meta property="og:title" content={titulo} />
+    <meta property="og:description" content={resumo} />
+    <meta property="og:url" content={url} />
+    <meta property="og:image" content={abs(imagem)} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <script is:inline type="application/ld+json" set:html={json} />
+  </head>
+  <body>
+    <a class="skip" href="#conteudo">Pular para o conteúdo</a>
+    <Topo />
+    <main id="conteudo"><slot /></main>
+    <Rodape />
+    <script src="../scripts/site.ts"></script>
+  </body>
+</html>

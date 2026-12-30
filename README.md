@@ -45,6 +45,19 @@ Segredos do repositório (Settings → Secrets → Actions): `GRID_KEYSTORE_BASE
 
 **Guarde a chave de assinatura.** O Android só atualiza um app assinado com a mesma chave. Se ela se perder, será preciso desinstalar e instalar de novo, perdendo os dados. A chave nunca vai para o repositório.
 
+## Site e servidor
+
+O site fica em `site/` (Astro) e a API em `server/` (Cloudflare Workers). Os dois saem juntos, num endereço só, a cada envio para a `main` que mexe neles.
+
+- Links das lojas e da doação: `site/src/config.ts`. Vazio, o botão fica desativado com "em breve".
+- Artigo novo: um arquivo `.md` em `site/src/content/artigos/`.
+- Domínio próprio: variável `SITE_URL` em Settings → Secrets and variables → Actions → Variables.
+- Vídeos: gravados do app de verdade por `SiteMediaTest` e preparados por `site/scripts/media.sh`.
+
+```bash
+cd site && npm install && npm run dev
+```
+
 ## Desenvolver
 
 JDK 17 ou mais novo e Android SDK 36.

@@ -58,7 +58,7 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     buildFeatures { compose = true; buildConfig = true }
-    testOptions { unitTests { isIncludeAndroidResources = true; all { it.maxHeapSize = "2g"; it.maxParallelForks = 1; it.setForkEvery(0); System.getProperty("grid.shots")?.let { d -> it.systemProperty("grid.shots", d) }; it.testLogging { exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL } } } }
+    testOptions { unitTests { isIncludeAndroidResources = true; all { it.maxHeapSize = "2g"; it.maxParallelForks = 1; it.setForkEvery(0); for (k in listOf("grid.shots", "grid.site")) System.getProperty(k)?.let { d -> it.systemProperty(k, d) }; it.testLogging { exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL } } } }
     packaging { resources.excludes += "/META-INF/{AL2.0,LGPL2.1}" }
     lint { disable += setOf("MissingTranslation"); abortOnError = true }
 }

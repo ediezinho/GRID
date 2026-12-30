@@ -1,0 +1,45 @@
+@font-face { font-family: Saira; src: url("@fontsource-variable/saira/files/saira-latin-standard-normal.woff2") format("woff2"); font-weight: 100 900; font-stretch: 50% 125%; font-display: swap; }
+:root {
+  color-scheme: dark;
+  --ink: #08090a; --deep: #050606; --card: #121416; --line: #24282c; --text: #f3f5f7; --dim: #a3abb3;
+  --red: #f2141e; --hot: #ff2a1f; --lean: -12deg; --wrap: 1200px; --gut: max(20px, 5vw);
+}
+* { box-sizing: border-box; min-width: 0; }
+html { scroll-behavior: smooth; scroll-padding-top: 96px; -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--ink); color: var(--text); font: 400 17px/1.6 Saira, system-ui, sans-serif; overflow-x: clip; }
+img, video, svg { display: block; max-width: 100%; height: auto; }
+h1, h2, h3 { margin: 0; font-stretch: 112%; font-weight: 750; line-height: 1.04; letter-spacing: -.015em; text-wrap: balance; }
+h2 { font-size: clamp(2rem, 1.2rem + 3vw, 3.5rem); }
+h3 { font-size: 1.25rem; line-height: 1.2; letter-spacing: 0; }
+p { margin: 0; text-wrap: pretty; }
+a { color: inherit; text-underline-offset: .2em; }
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 3px solid #fff; outline-offset: 3px; border-radius: 4px; }
+.wrap { width: min(100% - 2 * var(--gut), var(--wrap)); margin-inline: auto; }
+.lead { color: var(--dim); font-size: clamp(1.05rem, 1rem + .35vw, 1.25rem); max-width: 58ch; }
+.head { display: grid; gap: 18px; margin-bottom: clamp(36px, 5vw, 64px); }
+section { padding-block: clamp(80px, 11vw, 152px); position: relative; }
+.skip { position: fixed; left: 16px; top: -80px; z-index: 99; background: #fff; color: #000; padding: 12px 18px; }
+.skip:focus { top: 16px; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* Botões inclinados, como as letras do logo e as luzes de troca. */
+.btn { --bg: #fff; --fg: #08090a; position: relative; isolation: isolate; display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 52px; padding: 0 28px; border: 0; background: none; color: var(--fg); font-weight: 650; font-stretch: 106%; text-decoration: none; transition: transform .2s; }
+.btn::before { content: ""; position: absolute; inset: 0; z-index: -1; background: var(--bg); border-radius: 6px; transform: skewX(var(--lean)); transition: background .2s, box-shadow .2s; }
+.btn:hover { transform: translateY(-2px); }
+.btn:active { transform: none; }
+.btn.ghost { --bg: transparent; --fg: var(--text); }
+.btn.ghost::before { box-shadow: inset 0 0 0 1.5px #ffffff4d; }
+.btn.ghost:hover::before { box-shadow: inset 0 0 0 1.5px #fff; }
+.btn[aria-disabled="true"], .btn:disabled { --bg: #1c1f22; --fg: #a3abb3; cursor: not-allowed; transform: none; }
+.btn small { font-size: .82rem; font-weight: 500; }
+.row { display: flex; flex-wrap: wrap; gap: 14px 22px; align-items: center; }
+
+/* Aparecer ao rolar, só onde o navegador faz isso sem JavaScript. Sem suporte, tudo já está visível. */
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: view()) {
+    .rise { animation: rise linear both; animation-timeline: view(); animation-range: entry 0% entry 70%; }
+    @keyframes rise { from { opacity: 0; transform: translateY(56px); } }
+  }
+}
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; } }
