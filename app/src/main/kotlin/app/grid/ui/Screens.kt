@@ -98,7 +98,7 @@ fun share(ctx: Context, f: File, mime: String) = runCatching {
     val uri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.files", f)
     ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType(mime).putExtra(Intent.EXTRA_STREAM, uri).apply { clipData = ClipData.newRawUri("", uri) }.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), "Enviar").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
 }
-fun shareText(ctx: Context, name: String, text: String) { val f = File(ctx.cacheDir, "share/" + name.filter { it.isLetterOrDigit() || it in " -_" }.trim().ifEmpty { "grid" } + ".grid"); f.parentFile?.mkdirs(); f.writeText(text); share(ctx, f, "application/octet-stream") }
+fun shareText(ctx: Context, name: String, text: String) { val f = File(ctx.cacheDir, "share/" + name.filter { it.isLetterOrDigit() || it in " -_" }.trim().ifEmpty { "pitdash" } + ".pitdash"); f.parentFile?.mkdirs(); f.writeText(text); share(ctx, f, "application/octet-stream") }
 
 // ---------------------------------------------------------------- Conexão
 
@@ -118,10 +118,10 @@ fun LinkScreen(onBack: () -> Unit) = Frame("Conexão", onBack) {
             val st = obd
             val (t, d) = when (st) {
                 is ObdState.Online -> "Conectado ao carro" to "${st.adapter} · ${st.protocol} · ${st.supported.size} sensores · ${num(rate, 1)} leituras/s"
-                is ObdState.WaitingEcu -> "Leitor ok, ECU em silêncio" to "Ligue a chave na posição II. O GRID tenta de novo sozinho."
+                is ObdState.WaitingEcu -> "Leitor ok, ECU em silêncio" to "Ligue a chave na posição II. O PITDASH tenta de novo sozinho."
                 is ObdState.Connecting -> st.step to "A primeira conexão pode levar uns 20 segundos em carros mais antigos."
                 is ObdState.Failed -> st.message to "Nova tentativa em ${st.retryInMs / 1000} s"
-                ObdState.Idle -> "Sem leitor" to "Escolha abaixo. Sem ele, o GRID usa só GPS e força G."
+                ObdState.Idle -> "Sem leitor" to "Escolha abaixo. Sem ele, o PITDASH usa só GPS e força G."
             }
             Text(t, fontWeight = FontWeight.Bold, fontSize = 18.sp, color = if (st is ObdState.Failed) c.warn else c.text); Dim(d)
             if (s.adapter != null) Row(Modifier.padding(top = 10.dp), Arrangement.spacedBy(8.dp)) {
@@ -129,7 +129,7 @@ fun LinkScreen(onBack: () -> Unit) = Frame("Conexão", onBack) {
                 Action("Desconectar", { g.store.update { it.copy(adapter = null) }; g.drive.disconnect() }, primary = false)
             }
         }
-        if (!granted) Panel { Text("O GRID precisa do Bluetooth para falar com o leitor."); Spacer(Modifier.height(10.dp)); Action("Permitir Bluetooth", { ask.launch(Scanner.permissions) }) }
+        if (!granted) Panel { Text("O PITDASH precisa do Bluetooth para falar com o leitor."); Spacer(Modifier.height(10.dp)); Action("Permitir Bluetooth", { ask.launch(Scanner.permissions) }) }
         else {
             Heading("Aparelhos por perto")
             if (found.isEmpty()) Dim("Procurando. Deixe o leitor no conector com a chave ligada. Se pedir senha, tente 1234 ou 0000.", size = 14)
@@ -271,7 +271,7 @@ fun RoutesScreen(onBack: () -> Unit, open: (Route) -> Unit) {
 private fun ImportButton(onMsg: (String) -> Unit) {
     val g = LocalGraph.current; val ctx = LocalContext.current; val scope = rememberCoroutineScope()
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let { scope.launch { onMsg(importUri(ctx, g, it)) } } }
-    Tap(Ico.IMPORT, "Importar arquivo .grid", { runCatching { pick.launch(arrayOf("*/*")) }.onFailure { onMsg("Este aparelho não tem seletor de arquivos. Abra o .grid pelo gerenciador de arquivos") } })
+    Tap(Ico.IMPORT, "Importar arquivo do PITDASH", { runCatching { pick.launch(arrayOf("*/*")) }.onFailure { onMsg("Este aparelho não tem seletor de arquivos. Abra o arquivo pelo gerenciador de arquivos") } })
 }
 
 suspend fun importUri(ctx: Context, g: app.grid.Graph, uri: Uri): String = withContext(Dispatchers.IO) {
@@ -321,7 +321,7 @@ fun FuelScreen(onBack: () -> Unit) {
         }
         note?.let { Text(it, color = c.accentText) }
         Panel { NumBox("Preço da gasolina hoje (R$/L)", s.fuelPrice, 2) { v -> if (v in 0.5..50.0) g.store.update { it.copy(fuelPrice = v) } }; Dim("Usado para calcular o custo dos trajetos. Muda sozinho a cada abastecimento.", Modifier.padding(top = 6.dp)) }
-        if (s.fuel.isEmpty()) Empty(Ico.FUEL, "Nenhum abastecimento", "Com dois tanques cheios o GRID mostra o consumo real e corrige o cálculo da ECU") { Action("Registrar abastecimento", { add = true }, icon = Ico.PLUS) }
+        if (s.fuel.isEmpty()) Empty(Ico.FUEL, "Nenhum abastecimento", "Com dois tanques cheios o PITDASH mostra o consumo real e corrige o cálculo da ECU") { Action("Registrar abastecimento", { add = true }, icon = Ico.PLUS) }
         s.fuel.sortedByDescending { it.at }.forEach { e -> Panel { Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) { Text("${num(e.liters, 2)} L · ${money(e.total)}", fontWeight = FontWeight.Bold); Dim("${date(e.at)} · ${num(e.odometer, 0)} km · ${money(e.pricePerL)}/L${if (e.full) "" else " · parcial"}${if (e.station.isNotBlank()) " · ${e.station}" else ""}") }
             Tap(Ico.TRASH, "Apagar", { g.store.update { x -> x.copy(fuel = x.fuel.filterNot { it.id == e.id }) } }, size = 18.dp, tint = c.dim)
@@ -363,7 +363,7 @@ fun PilotScreen(onBack: () -> Unit) {
         Action("Editar piloto e carro", { edit = true }, icon = Ico.CAR, primary = false)
         if (p.best.isNotEmpty()) Panel { Heading("Melhores marcas"); AccelTimer.keys.mapNotNull { p.best[it] }.forEach { a -> Row(Modifier.fillMaxWidth().padding(vertical = 6.dp)) { Text(AccelTimer.label(a.key), Modifier.weight(1f), color = c.dim); Dim(date(a.at) + "   "); Text("${num(a.seconds, 2)} s", fontWeight = FontWeight.Bold) } } }
         Heading("Amigos")
-        if (s.friends.isEmpty()) Dim("Troquem cartões: toque em enviar aqui em cima e mande o arquivo pelo WhatsApp. Quando seu amigo abrir no GRID, vocês comparam tempos, e os percursos dele viram fantasma para você.", size = 14)
+        if (s.friends.isEmpty()) Dim("Troquem cartões: toque em enviar aqui em cima e mande o arquivo pelo WhatsApp. Quando seu amigo abrir no PITDASH, vocês comparam tempos, e os percursos dele viram fantasma para você.", size = 14)
         s.friends.forEach { f -> Panel(onClick = { versus = f }) { Row(verticalAlignment = Alignment.CenterVertically) { Avatar(f.profile.name); Column(Modifier.weight(1f).padding(horizontal = 12.dp)) { Text(f.profile.name, fontWeight = FontWeight.Bold); Dim("${f.profile.car.title} · ${f.profile.car.powerCv} cv") }; Stat("0 a 100", f.profile.best["0-100"]?.let { num(it.seconds, 1) } ?: "--", unit = "s") } } }
     } }
 }
@@ -439,7 +439,7 @@ fun SettingsScreen(onBack: () -> Unit) = Frame("Ajustes", onBack) {
             Heading("Notificações")
             Toggle("Amigos e desafios", "Amigo novo ou alguém que bateu o seu tempo", s.notifyFriends) { v -> g.store.update { it.copy(notifyFriends = v) } }
             Toggle("Problemas no carro", "Falha nova na ECU, motor quente ou bateria sem carga", s.notifyCar) { v -> g.store.update { it.copy(notifyCar = v) } }
-            Dim("Tudo fica guardado em Alertas, mesmo desligado aqui. Com um trajeto em andamento e outro app na frente, o Android exige um aviso silencioso do GRID enquanto ele lê o carro.")
+            Dim("Tudo fica guardado em Alertas, mesmo desligado aqui. Com um trajeto em andamento e outro app na frente, o Android exige um aviso silencioso do PITDASH enquanto ele lê o carro.")
         }
         Panel {
             Heading("Câmera")
@@ -456,7 +456,7 @@ fun SettingsScreen(onBack: () -> Unit) = Frame("Ajustes", onBack) {
             Row(verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text("Mapa salvo no aparelho"); Dim("${mb ?: "…"} MB. Por onde você passa fica disponível sem internet") }; Action("Limpar", { scope.launch(Dispatchers.IO) { g.tiles.clearDisk(); mb = 0 } }, primary = false) }
         }
         Panel {
-            Heading("Sobre"); Dim("GRID ${BuildConfig.VERSION_NAME}. Mapa © colaboradores do OpenStreetMap, servido por OpenFreeMap. Fonte Saira (OFL), ícones Lucide (ISC).", Modifier.padding(vertical = 6.dp))
+            Heading("Sobre"); Dim("PITDASH ${BuildConfig.VERSION_NAME}. Mapa © colaboradores do OpenStreetMap, servido por OpenFreeMap. Fonte Saira (OFL), ícones Lucide (ISC).", Modifier.padding(vertical = 6.dp))
             when (val u = up) {
                 is UpdateState.Available -> { Text("Versão ${u.info.version} disponível", fontWeight = FontWeight.Bold); if (u.info.notes.isNotBlank()) Dim(u.info.notes); Spacer(Modifier.height(8.dp)); Action("Baixar e instalar", { Updater.install(ctx, g.scope, u.info) }, icon = Ico.DOWNLOAD) }
                 is UpdateState.Downloading -> Text("Baixando ${(u.progress * 100).toInt()}%"); is UpdateState.Message -> Text(u.text); UpdateState.Checking -> Text("Verificando"); UpdateState.None -> Unit

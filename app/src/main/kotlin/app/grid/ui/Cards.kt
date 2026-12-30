@@ -147,7 +147,7 @@ private fun CameraCard(card: CardSpec) {
     Box(Modifier.fillMaxSize().background(Color.Black), Alignment.Center) {
         when {
             !ok -> Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(if (activity != null) "O GRID ainda não pode usar a câmera" else "Libere a câmera abrindo o GRID no celular", color = Color.White, fontSize = 14.sp, textAlign = TextAlign.Center)
+                Text(if (activity != null) "O PITDASH ainda não pode usar a câmera" else "Libere a câmera abrindo o PITDASH no celular", color = Color.White, fontSize = 14.sp, textAlign = TextAlign.Center)
                 if (activity != null) Action("Permitir câmera", { androidx.core.app.ActivityCompat.requestPermissions(activity, arrayOf(android.Manifest.permission.CAMERA), 7) })
             }
             info == null -> Text("Nenhuma câmera disponível para apps neste aparelho", color = Color.White, fontSize = 13.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(16.dp))

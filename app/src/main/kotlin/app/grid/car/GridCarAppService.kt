@@ -48,7 +48,7 @@ import app.grid.ui.LocalColors
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 
-/** GRID no Android Auto. Entra na vaga do app de mapa, então a música segue tocando ao lado. */
+/** PITDASH no Android Auto. Entra na vaga do app de mapa, então a música segue tocando ao lado. */
 class GridCarAppService : CarAppService() {
     override fun createHostValidator(): HostValidator = HostValidator.ALLOW_ALL_HOSTS_VALIDATOR
     override fun onCreateSession(info: SessionInfo): Session = GridSession()
@@ -104,7 +104,7 @@ class DashRenderer(private val car: CarContext, private val lifecycle: Lifecycle
         val s = c.surface ?: return
         if (c.width <= 0 || c.height <= 0) return
         try {
-            val vd = car.getSystemService(DisplayManager::class.java).createVirtualDisplay("GRID", c.width, c.height, c.dpi, s, 0) ?: return
+            val vd = car.getSystemService(DisplayManager::class.java).createVirtualDisplay("PITDASH", c.width, c.height, c.dpi, s, 0) ?: return
             display = vd
             val o = Owner().also { owner = it }
             val g = GridApp.graph
@@ -125,7 +125,7 @@ class DashRenderer(private val car: CarContext, private val lifecycle: Lifecycle
             }
             screen = Presentation(car, vd.display).apply { setContentView(view); show() }
             o.resume()
-        } catch (e: Exception) { Log.e("GRID", "painel no carro", e); release() }
+        } catch (e: Exception) { Log.e("PITDASH", "painel no carro", e); release() }
     }
 
     override fun onVisibleAreaChanged(r: Rect) { area.value = Rect(r) }

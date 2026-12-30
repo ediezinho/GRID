@@ -54,8 +54,8 @@ jobs:
           echo "$KEYSTORE_BASE64" | base64 -d > "$GRID_STOREFILE"
           ./gradlew :app:assembleSideloadRelease :app:bundlePlayRelease -Pgrid.updateRepo="$GITHUB_REPOSITORY" --console=plain
           mkdir -p out
-          cp app/build/outputs/apk/sideload/release/app-sideload-release.apk "out/GRID-${GITHUB_REF_NAME#v}.apk"
-          cp app/build/outputs/bundle/playRelease/app-play-release.aab "out/GRID-${GITHUB_REF_NAME#v}-play.aab"
+          cp app/build/outputs/apk/sideload/release/app-sideload-release.apk "out/PITDASH-${GITHUB_REF_NAME#v}.apk"
+          cp app/build/outputs/bundle/playRelease/app-play-release.aab "out/PITDASH-${GITHUB_REF_NAME#v}-play.aab"
           rm -f "$GRID_STOREFILE"
       - name: Publicar
         if: steps.chave.outputs.tem == 'sim'
@@ -63,7 +63,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           if ! gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
-            gh release create "$GITHUB_REF_NAME" out/* --title "GRID ${GITHUB_REF_NAME#v}" --generate-notes
+            gh release create "$GITHUB_REF_NAME" out/* --title "PITDASH ${GITHUB_REF_NAME#v}" --generate-notes
           elif gh release view "$GITHUB_REF_NAME" --json assets --jq '.assets[].name' | grep -q '\.apk$'; then
             echo "A versão $GITHUB_REF_NAME já tem APK"
           else

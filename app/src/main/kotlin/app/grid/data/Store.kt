@@ -61,7 +61,7 @@ class Store(context: Context, private val scope: CoroutineScope) {
 
     private fun load(): AppState {
         val s = runCatching { GridJson.decodeFromString<AppState>(stateFile.readText()) }
-            .onFailure { if (stateFile.exists()) { Log.e("GRID", "estado ilegível, guardado como .bad", it); stateFile.copyTo(File(dir, "state.bad.json"), true) } }
+            .onFailure { if (stateFile.exists()) { Log.e("PITDASH", "estado ilegível, guardado como .bad", it); stateFile.copyTo(File(dir, "state.bad.json"), true) } }
             .getOrNull() ?: AppState()
         return s.copy(
             profile = if (s.profile.id.isEmpty()) s.profile.copy(id = newId()) else s.profile,
@@ -70,7 +70,7 @@ class Store(context: Context, private val scope: CoroutineScope) {
         )
     }
 
-    private fun save(s: AppState) = runCatching { stateFile.writeAtomic(GridJson.encodeToString(s)) }.onFailure { Log.e("GRID", "falha ao salvar", it) }
+    private fun save(s: AppState) = runCatching { stateFile.writeAtomic(GridJson.encodeToString(s)) }.onFailure { Log.e("PITDASH", "falha ao salvar", it) }
     fun flush() { save(_state.value) }
 
     fun update(f: (AppState) -> AppState) {
@@ -79,7 +79,7 @@ class Store(context: Context, private val scope: CoroutineScope) {
     }
 
     private inline fun <reified T> readAll(d: File): List<T> = d.listFiles { f -> f.name.endsWith(".json") }.orEmpty()
-        .mapNotNull { f -> runCatching { GridJson.decodeFromString<T>(f.readText()) }.onFailure { Log.w("GRID", "ignorado ${f.name}", it) }.getOrNull() }
+        .mapNotNull { f -> runCatching { GridJson.decodeFromString<T>(f.readText()) }.onFailure { Log.w("PITDASH", "ignorado ${f.name}", it) }.getOrNull() }
 
     // ---- cards ----
     fun updateCard(pageId: String, cardId: String, f: (CardSpec) -> CardSpec) = editPage(pageId) { p -> p.copy(cards = p.cards.map { if (it.id == cardId) f(it) else it }) }
@@ -153,16 +153,16 @@ class Store(context: Context, private val scope: CoroutineScope) {
     }
 
     private fun safe(id: String) = id.filter { it.isLetterOrDigit() || it == '-' || it == '_' }.take(64).ifEmpty { "x" }
-    private fun io(f: () -> Unit) { scope.launch(Dispatchers.IO) { runCatching(f).onFailure { Log.e("GRID", "disco", it) } } }
+    private fun io(f: () -> Unit) { scope.launch(Dispatchers.IO) { runCatching(f).onFailure { Log.e("PITDASH", "disco", it) } } }
 
     // ---- compartilhar ----
     fun exportProfile() = GridJson.encodeToString(ShareFile(from = _state.value.profile))
     fun exportRoute(r: Route) = GridJson.encodeToString(ShareFile(from = _state.value.profile, route = r, runs = runs.value.filter { it.routeId == r.id }.take(20)))
 
-    /** Importa um .grid. O conteúdo vem de fora: valida tamanho e formato antes de guardar. */
+    /** Importa um arquivo do PITDASH (.pitdash, ou .grid de versões antigas). O conteúdo vem de fora: valida tamanho e formato antes de guardar. */
     fun import(text: String, alerts: Alerts? = null): String {
         require(text.length < 8_000_000) { "Arquivo grande demais" }
-        val f = runCatching { GridJson.decodeFromString<ShareFile>(text) }.getOrElse { throw IllegalArgumentException("Este arquivo não é do GRID") }
+        val f = runCatching { GridJson.decodeFromString<ShareFile>(text) }.getOrElse { throw IllegalArgumentException("Este arquivo não é do PITDASH") }
         val name = f.from.name.ifBlank { "Piloto" }.take(40)
         val me = _state.value.profile; val friend = f.from.id != me.id
         if (friend && me.id.isNotEmpty() && _state.value.friends.none { it.profile.id == f.from.id }) alerts?.post(AlertKind.FRIEND, "$name entrou na sua lista", "${f.from.car.title.take(60)}. Compare seus tempos em Piloto e amigos.")

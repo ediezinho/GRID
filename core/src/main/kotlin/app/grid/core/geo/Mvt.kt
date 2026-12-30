@@ -6,7 +6,7 @@ enum class MapKind { WATER, GREEN, BUILDING, PATH, SERVICE, MINOR, TERTIARY, SEC
 /** Linhas ou polígonos em coordenadas 0..1 dentro do tile. */
 class MapFeature(val kind: MapKind, val parts: List<FloatArray>, val name: String?, val polygon: Boolean)
 
-/** Decodificador mínimo de Mapbox Vector Tile (esquema OpenMapTiles). Só lê as camadas que o GRID desenha. */
+/** Decodificador mínimo de Mapbox Vector Tile (esquema OpenMapTiles). Só lê as camadas que o PITDASH desenha. */
 object Mvt {
     private val wanted = setOf("water", "waterway", "landcover", "landuse", "park", "building", "transportation", "transportation_name")
 

@@ -100,32 +100,35 @@ private fun Header(page: String, edit: Boolean, onMenu: () -> Unit, onConnect: (
     val c = LocalColors.current; val g = LocalGraph.current
     val obd by g.drive.obd.collectAsState(); val trip by g.drive.tripFlow.collectAsState()
     BoxWithConstraints(Modifier.fillMaxWidth().background(if (c.dark) c.card else c.bg).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
-        val wide = maxWidth > 560.dp
+        val wide = maxWidth > 560.dp; val roomy = maxWidth >= 900.dp; val tight = maxWidth < 380.dp
         Row(Modifier.fillMaxWidth().height(50.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Tap(Ico.MENU, "Menu", onMenu)
+            // Sem folga para centralizar, o logo entra na fila e encolhe até caber entre o menu e os botões.
+            val inline = !roomy && !(wide && edit)
+            if (inline) BoxWithConstraints(Modifier.weight(1f).padding(start = 4.dp, end = 6.dp)) { Logo(minOf(20.dp, maxWidth * (100f / LogoPath.WIDTH)), accent = c.accentText) }
             if (wide && edit) Dim("Arraste para trocar, puxe o canto para mudar o tamanho")
             else if (wide) Text(page, Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onPages).padding(8.dp), color = c.dim, fontSize = 14.sp, maxLines = 1)
-            Spacer(Modifier.weight(1f))
+            if (!inline) Spacer(Modifier.weight(1f))
             if (trip != null && wide) { Box(Modifier.size(8.dp).clip(CircleShape).background(c.warn)); Dim(" Trajeto  ") }
-            if (wide || !edit) Link(obd, onConnect)
+            if (wide || !edit) Link(obd, tight, onConnect)
             Bell(onAlerts)
             if (wide) Clock()
             if (edit && !wide) Tap(Ico.LIST, "Páginas", onPages)
             Tap(if (edit) Ico.CHECK else Ico.EDIT, if (edit) "Concluir edição" else "Editar painel", onEdit, tint = if (edit) c.accentText else c.text)
         }
-        if (!(wide && edit && maxWidth < 900.dp)) Box(Modifier.align(if (wide) Alignment.Center else Alignment.CenterStart).padding(start = if (wide) 0.dp else 58.dp)) { Logo(if (wide) 24.dp else 20.dp, accent = c.accentText) }
+        if (roomy) Box(Modifier.align(Alignment.Center)) { Logo(24.dp, accent = c.accentText) }
     }
 }
 
 @Composable
-private fun Link(s: ObdState, onClick: () -> Unit) {
+private fun Link(s: ObdState, tight: Boolean, onClick: () -> Unit) {
     val c = LocalColors.current; val g = LocalGraph.current
     val busy = s is ObdState.Connecting
     val a = if (busy) rememberInfiniteTransition(label = "link").animateFloat(0.3f, 1f, infiniteRepeatable(tween(600), RepeatMode.Reverse), label = "link").value else 1f
     val col = when (s) { is ObdState.Online -> c.accentText; is ObdState.Failed -> c.warn; is ObdState.WaitingEcu -> androidx.compose.ui.graphics.Color(0xFFE59500); else -> c.dim }
     Row(Modifier.clip(RoundedCornerShape(10.dp)).clickable(onClickLabel = "Conexão", onClick = onClick).heightIn(min = 44.dp).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(Ico.BLUETOOTH, 18.dp, col.copy(alpha = a), "Conexão OBD")
-        val t = when (s) { is ObdState.Online -> if (g.drive.demo) "Demo" else "ECU"; is ObdState.WaitingEcu -> "Ligue a chave"; is ObdState.Failed, ObdState.Idle -> "Conectar"; is ObdState.Connecting -> "" }
+        val t = when (s) { is ObdState.Online -> if (g.drive.demo) "Demo" else "ECU"; is ObdState.WaitingEcu -> if (tight) "Chave" else "Ligue a chave"; is ObdState.Failed, ObdState.Idle -> "Conectar"; is ObdState.Connecting -> "" }
         if (t.isNotEmpty()) Text(t, Modifier.padding(start = 5.dp), color = col, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
 }

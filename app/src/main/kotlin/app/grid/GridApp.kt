@@ -19,10 +19,10 @@ import kotlin.system.exitProcess
 
 /** Tudo que vive enquanto o processo viver. */
 class Graph(val app: Context, tiles: TileStore? = null) {
-    private val guard = CoroutineExceptionHandler { _, e -> Log.e("GRID", "tarefa falhou", e); CrashLog.write(app, e, fatal = false) }
+    private val guard = CoroutineExceptionHandler { _, e -> Log.e("PITDASH", "tarefa falhou", e); CrashLog.write(app, e, fatal = false) }
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + guard)
     val store = Store(app, scope)
-    /** Tela do celular ou da multimídia com o GRID na frente. */
+    /** Tela do celular ou da multimídia com o PITDASH na frente. */
     @Volatile var onScreen = false
     /** Há uma sessão do Android Auto aberta. */
     @Volatile var inCar = false

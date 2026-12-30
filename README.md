@@ -1,4 +1,4 @@
-# GRID
+# PITDASH
 
 Painel OBD2 para Android, multimídia do carro e Android Auto. Lê o carro por um leitor OBD2 (Bluetooth ou Wi-Fi), o GPS e os sensores do aparelho.
 
@@ -11,7 +11,7 @@ Painel OBD2 para Android, multimídia do carro e Android Auto. Lê o carro por u
 - **Instrumento em L**: conta-giros ou velocímetro que abraça os outros cards, como nos painéis de moto. O canto livre pode ser qualquer um dos quatro, e o que você arrasta para dentro se ajusta sozinho.
 - **Trajetos**: grava sozinho e junta por dia, com a soma e os trajetos daquele dia. Dá para nomear, favoritar, filtrar e buscar por nome ou data.
 - **Imagem para compartilhar**: mapa, traçado, gráfico, arrancadas e números sobre uma cor, foto ou vídeo seu, ou sem fundo. Tudo se move com o dedo, e os 300 m em volta da saída e da chegada ficam escondidos.
-- **Percursos**: circuito ou ponto a ponto, criado dirigindo. Voltas e fantasma do melhor tempo. Compartilhe por arquivo `.grid`.
+- **Percursos**: circuito ou ponto a ponto, criado dirigindo. Voltas e fantasma do melhor tempo. Compartilhe por arquivo `.pitdash`.
 - **Carro**: consumo, custo, abastecimentos, códigos de falha (ler e apagar), todos os sensores e sensores próprios por fórmula.
 - **Demonstração**: um carro simulado dá voltas em Interlagos, sem leitor.
 
@@ -19,17 +19,17 @@ Painel OBD2 para Android, multimídia do carro e Android Auto. Lê o carro por u
 
 Baixe o APK mais novo em [Releases](https://github.com/ediezinho/GRID/releases/latest).
 
-**Celular ou multimídia:** copie o APK, abra e permita a instalação de fontes desconhecidas. Precisa de Android 7 ou mais novo. No GRID, toque em **Conectar** e escolha o leitor. Se pedir senha, tente `1234` ou `0000`.
+**Celular ou multimídia:** copie o APK, abra e permita a instalação de fontes desconhecidas. Precisa de Android 7 ou mais novo. No PITDASH, toque em **Conectar** e escolha o leitor. Se pedir senha, tente `1234` ou `0000`.
 
 O leitor atende um aparelho por vez: feche o Car Scanner antes e escolha entre celular e multimídia.
 
 **Android Auto:** num carro de verdade, o Android Auto só mostra este tipo de app quando ele vem da Google Play. O APK instalado à mão não aparece lá, mesmo com "Fontes desconhecidas" ligado ([documentação](https://developer.android.com/training/cars/testing)). O caminho é o teste interno da Play:
 
 1. Crie uma conta de desenvolvedor na Google Play Console.
-2. Crie o app e envie `GRID-x.y.z-play.aab` em **Teste interno**.
+2. Crie o app e envie `PITDASH-x.y.z-play.aab` em **Teste interno**.
 3. Adicione o seu e-mail como testador e instale pelo link que a Play gera.
 
-O GRID ocupa o espaço do mapa, no lugar do Waze, e a música continua no app dela.
+O PITDASH ocupa o espaço do mapa, no lugar do Waze, e a música continua no app dela.
 
 Enquanto não tiver a conta, dá para ver no computador com o [Desktop Head Unit](https://developer.android.com/training/cars/testing/dhu).
 

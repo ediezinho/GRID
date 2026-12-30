@@ -128,7 +128,7 @@ class Drive(private val ctx: Context, val store: Store, private val scope: Corou
                     engine.run(t, store.state.value.protocol) { p -> if (!demo && store.state.value.protocol != p) store.update { it.copy(protocol = p) } }
                 } catch (e: CancellationException) { throw e }
                 catch (e: Exception) {
-                    Log.w("GRID", "conexão OBD", e)
+                    Log.w("PITDASH", "conexão OBD", e)
                     if (now() - began > 60_000) wait = 2000
                     engine.setState(ObdState.Failed(if (e is ElmException) e.message!! else "Falha na conexão", wait))
                     delay(wait)
@@ -173,7 +173,7 @@ class Drive(private val ctx: Context, val store: Store, private val scope: Corou
                 if (tick % 5 == 0) trip(t)
                 if (tick % 10 == 0) watchCar(t)
                 tick++
-            }.onFailure { if (it is CancellationException) throw it; Log.e("GRID", "ciclo", it) }
+            }.onFailure { if (it is CancellationException) throw it; Log.e("PITDASH", "ciclo", it) }
             delay(100)
         }
     }
@@ -189,7 +189,7 @@ class Drive(private val ctx: Context, val store: Store, private val scope: Corou
                 // A cada 10 min lê tudo: falha pendente não muda a contagem.
                 if (checks % 10 == 0 || st != null && st != known) engine.exclusive { Diagnostics.scan(it, engine.isCan) }.let { alerts.faults(it.codes, it.conclusive, demo) }
                 known = st ?: known; checks++
-            } catch (e: CancellationException) { throw e } catch (e: Exception) { Log.d("GRID", "falhas: ${e.message}") }
+            } catch (e: CancellationException) { throw e } catch (e: Exception) { Log.d("PITDASH", "falhas: ${e.message}") }
             delay(60_000)
         }
     }
@@ -340,7 +340,7 @@ class Drive(private val ctx: Context, val store: Store, private val scope: Corou
             lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 200, 0f, gps, Looper.getMainLooper())
             locating = true
             lm.getLastKnownLocation(LocationManager.GPS_PROVIDER)?.let { if (_fix.value == null) gps.onLocationChanged(it) }
-        }.onFailure { Log.w("GRID", "GPS indisponível", it) }
+        }.onFailure { Log.w("PITDASH", "GPS indisponível", it) }
     }
 
     // ---- força G ----

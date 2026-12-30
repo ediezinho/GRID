@@ -93,7 +93,7 @@ fun MiniMap(zoom: Float, headingUp: Boolean, accent: Color, modifier: Modifier =
                 val same = r != null && r.zoom == zoom.toDouble() && r.style == style && r.bitmap.width == size
                 if (!same || off > (size - view) / 2 * 0.8 || !r!!.complete) try {
                     raster = withContext(Dispatchers.Default) { MapPainter.paint(g.tiles, at, zoom.toDouble(), density, size, style) }
-                } catch (e: CancellationException) { throw e } catch (e: Throwable) { android.util.Log.w("GRID", "mapa", e) }
+                } catch (e: CancellationException) { throw e } catch (e: Throwable) { android.util.Log.w("PITDASH", "mapa", e) }
                 delay(if (raster?.complete == true) 250 else 2500)
             }
         }
@@ -184,7 +184,7 @@ fun FitMap(points: List<GeoPoint>, lines: List<MapLine>, dots: List<MapDot>, mod
             val zoom = (ln(ppw / 256 / density) / ln(2.0)).coerceIn(3.0, 17.0)
             repeat(4) {
                 try { raster = withContext(Dispatchers.Default) { MapPainter.paint(g.tiles, GeoPoint((y0 + y1) / 2, (x0 + x1) / 2), zoom, density, max(w, h).coerceAtMost(2000), style) } }
-                catch (e: CancellationException) { throw e } catch (e: Throwable) { android.util.Log.w("GRID", "mapa", e) }
+                catch (e: CancellationException) { throw e } catch (e: Throwable) { android.util.Log.w("PITDASH", "mapa", e) }
                 if (raster?.complete == true) return@LaunchedEffect
                 delay(8500)
             }

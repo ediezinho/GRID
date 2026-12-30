@@ -70,7 +70,7 @@ object MediaBox {
     /** Arquivo novo na pasta temporária. Os de antes saem depois de um dia, tempo de sobra para o envio terminar. */
     fun file(ctx: Context, name: String): File { val d = folder(ctx); d.listFiles()?.filter { System.currentTimeMillis() - it.lastModified() > 86_400_000 }?.forEach { it.delete() }; return File(d, name) }
 
-    fun write(ctx: Context, b: Bitmap, clear: Boolean): File = file(ctx, "GRID-${System.currentTimeMillis()}.${if (clear) "png" else "jpg"}").also { f -> f.outputStream().use { b.compress(if (clear) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG, 95, it) } }
+    fun write(ctx: Context, b: Bitmap, clear: Boolean): File = file(ctx, "PITDASH-${System.currentTimeMillis()}.${if (clear) "png" else "jpg"}").also { f -> f.outputStream().use { b.compress(if (clear) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG, 95, it) } }
 
     /** Só do Android 10 em diante, onde salvar na galeria não exige permissão. */
     val canSave get() = Build.VERSION.SDK_INT >= 29
@@ -78,7 +78,7 @@ object MediaBox {
         if (Build.VERSION.SDK_INT < 29) return@withContext false
         val video = f.extension == "mp4"
         val v = ContentValues().apply {
-            put(MediaStore.MediaColumns.DISPLAY_NAME, f.name); put(MediaStore.MediaColumns.MIME_TYPE, mime(f)); put(MediaStore.MediaColumns.RELATIVE_PATH, (if (video) Environment.DIRECTORY_MOVIES else Environment.DIRECTORY_PICTURES) + "/GRID"); put(MediaStore.MediaColumns.IS_PENDING, 1)
+            put(MediaStore.MediaColumns.DISPLAY_NAME, f.name); put(MediaStore.MediaColumns.MIME_TYPE, mime(f)); put(MediaStore.MediaColumns.RELATIVE_PATH, (if (video) Environment.DIRECTORY_MOVIES else Environment.DIRECTORY_PICTURES) + "/PITDASH"); put(MediaStore.MediaColumns.IS_PENDING, 1)
         }
         val u = ctx.contentResolver.insert(if (video) MediaStore.Video.Media.EXTERNAL_CONTENT_URI else MediaStore.Images.Media.EXTERNAL_CONTENT_URI, v) ?: return@withContext false
         runCatching {
@@ -93,7 +93,7 @@ object MediaBox {
 @OptIn(UnstableApi::class)
 object VideoMaker {
     suspend fun make(ctx: Context, uri: Uri, startMs: Long, lengthMs: Long, sound: Boolean, art: Bitmap, bg: Move, onProgress: (Int) -> Unit): File = withContext(Dispatchers.Main) {
-        val out = MediaBox.file(ctx, "GRID-${System.currentTimeMillis()}.mp4"); val w = art.width; val h = art.height
+        val out = MediaBox.file(ctx, "PITDASH-${System.currentTimeMillis()}.mp4"); val w = art.width; val h = art.height
         val frame = object : MatrixTransformation {
             private var sx = 1f; private var sy = 1f
             override fun configure(inputWidth: Int, inputHeight: Int): Size { val k = max(w / inputWidth.toFloat(), h / inputHeight.toFloat()) * bg.scale; sx = inputWidth * k / w; sy = inputHeight * k / h; return Size(w, h) }

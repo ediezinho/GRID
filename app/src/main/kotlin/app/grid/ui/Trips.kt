@@ -60,7 +60,7 @@ fun TripsScreen(onBack: () -> Unit, onShare: (List<TripMeta>) -> Unit = {}, open
     if (panel) Sheet("Filtrar trajetos", { panel = false }) {
         Heading("Período"); Choice(TripPeriod.entries, period, { it.label }, { period = it })
         Heading("Distância"); Choice(listOf(0, 5, 20, 100), minKm, { if (it == 0) "Qualquer" else "Mais de $it km" }, { minKm = it })
-        Toggle("Só com arrancada", "Trajetos em que o GRID cronometrou uma saída ou retomada", accel) { accel = it }
+        Toggle("Só com arrancada", "Trajetos em que o PITDASH cronometrou uma saída ou retomada", accel) { accel = it }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Action("Ver ${found.size} ${if (found.size == 1) "trajeto" else "trajetos"}", { panel = false }); if (f.count > 0) Action("Limpar", { period = TripPeriod.ALL; minKm = 0; accel = false }, primary = false) }
     }
     Frame("Trajetos", onBack, {
@@ -79,7 +79,7 @@ fun TripsScreen(onBack: () -> Unit, onShare: (List<TripMeta>) -> Unit = {}, open
             if (live != null && !f.active) item("live") { Panel { Row(verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text("Gravando agora", fontWeight = FontWeight.Bold); Dim("Fecha sozinho 3 minutos depois de desligar o motor") }; Action("Encerrar", { g.drive.endTrip() }, primary = false) } } }
             if (days.isEmpty()) item("vazio") {
                 if (f.active) Empty(Ico.SEARCH, "Nada encontrado", if (fav && f.count == 0 && query.isBlank()) "Toque na estrela de um trajeto para guardar aqui" else "Tente outra data, parte do nome ou menos filtros") { Action("Mostrar todos", { query = ""; fav = false; period = TripPeriod.ALL; minKm = 0; accel = false }, primary = false) }
-                else if (live == null) Empty(Ico.CHART, "Nenhum trajeto ainda", "O GRID grava sozinho desde a partida do motor")
+                else if (live == null) Empty(Ico.CHART, "Nenhum trajeto ainda", "O PITDASH grava sozinho desde a partida do motor")
             }
             items(days, key = { it.key }) { d ->
                 // Procurando algo, os dias já vêm abertos: o que se busca é o trajeto.
@@ -158,7 +158,7 @@ fun TripScreen(meta: TripMeta, onShare: (TripMeta, Piece) -> Unit = { _, _ -> },
             }
             1 -> TripCharts(p, cursor) { cursor = it }
             else -> Scroll {
-                if (m.accel.isEmpty()) Empty(Ico.CLOCK, "Nenhuma arrancada", "Saindo do zero ou retomando, o GRID cronometra sozinho") else Panel {
+                if (m.accel.isEmpty()) Empty(Ico.CLOCK, "Nenhuma arrancada", "Saindo do zero ou retomando, o PITDASH cronometra sozinho") else Panel {
                     m.accel.sortedBy { AccelTimer.keys.indexOf(it.key) }.forEach { a -> Row(Modifier.fillMaxWidth().padding(vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(AccelTimer.label(a.key), Modifier.weight(1f), color = c.dim); Text("${num(a.seconds, 2)} s", fontWeight = FontWeight.Bold, fontSize = 20.sp)
                         if (g.store.state.collectAsState().value.profile.best[a.key]?.seconds == a.seconds) Box(Modifier.padding(start = 10.dp)) { Tag("Recorde", true) }

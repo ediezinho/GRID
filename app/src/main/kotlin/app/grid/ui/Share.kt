@@ -80,7 +80,7 @@ fun ShareScreen(trips: List<TripMeta>, first: Piece = Piece.MAP, onBack: () -> U
     val v = poster.mapView
     val map by produceState<Raster?>(null, v?.zoom, v?.rect, full.backdrop == Backdrop.MAP, look.format, full.light, look.hideEnds) {
         value = null
-        repeat(4) { try { value = withContext(Dispatchers.Default) { poster.paintMap(g.tiles) } } catch (e: CancellationException) { throw e } catch (e: Throwable) { android.util.Log.w("GRID", "mapa da imagem", e) }; if (value == null || value?.complete == true) return@produceState; delay(6000) }
+        repeat(4) { try { value = withContext(Dispatchers.Default) { poster.paintMap(g.tiles) } } catch (e: CancellationException) { throw e } catch (e: Throwable) { android.util.Log.w("PITDASH", "mapa da imagem", e) }; if (value == null || value?.complete == true) return@produceState; delay(6000) }
     }
 
     fun load(u: Uri, isVideo: Boolean) { note = null; scope.launch { runCatching { if (isVideo) MediaBox.video(ctx, u) else MediaBox.photo(ctx, u) }.onSuccess { bg = Move(); if (isVideo) { video = it; from = 0; spec = spec.copy(backdrop = Backdrop.VIDEO) } else { photo = it; spec = spec.copy(backdrop = Backdrop.PHOTO) } }.onFailure { if (it is CancellationException) throw it; note = it.message ?: "Não foi possível abrir" } } }
@@ -98,11 +98,11 @@ fun ShareScreen(trips: List<TripMeta>, first: Piece = Piece.MAP, onBack: () -> U
                 val f = if (full.backdrop == Backdrop.VIDEO && m != null) { progress = 0; val art = withContext(Dispatchers.Default) { poster.render(map, moves, null, bg) }; VideoMaker.make(ctx, m.uri, from, minOf(length, m.videoMs - from).coerceAtLeast(500), sound, art, bg) { progress = it } }
                 else withContext(Dispatchers.Default) { poster.render(map, moves, m?.frame, bg).let { b -> MediaBox.write(ctx, b, full.backdrop == Backdrop.CLEAR).also { b.recycle() } } }
                 then(f)
-            } catch (e: CancellationException) { throw e } catch (e: Throwable) { android.util.Log.e("GRID", "imagem do trajeto", e); note = if (full.backdrop == Backdrop.VIDEO) "Este aparelho não conseguiu montar o vídeo. Tente um trecho menor ou outro vídeo" else "Não foi possível criar a imagem" } finally { progress = -1; busy = false }
+            } catch (e: CancellationException) { throw e } catch (e: Throwable) { android.util.Log.e("PITDASH", "imagem do trajeto", e); note = if (full.backdrop == Backdrop.VIDEO) "Este aparelho não conseguiu montar o vídeo. Tente um trecho menor ou outro vídeo" else "Não foi possível criar a imagem" } finally { progress = -1; busy = false }
         }
     }
     if (progress >= 0) Sheet("Montando o vídeo", { job?.cancel() }) {
-        LinearProgressIndicator({ progress / 100f }, Modifier.fillMaxWidth(), color = c.accent, trackColor = c.ring); Dim("$progress%. Deixe o GRID aberto até terminar."); Action("Cancelar", { job?.cancel() }, primary = false)
+        LinearProgressIndicator({ progress / 100f }, Modifier.fillMaxWidth(), color = c.accent, trackColor = c.ring); Dim("$progress%. Deixe o PITDASH aberto até terminar."); Action("Cancelar", { job?.cancel() }, primary = false)
     }
 
     val preview = @Composable { m: Modifier -> Preview(poster, map, media, moves, bg, picked, { picked = it }, { p, x -> moves = moves + (p to x) }, { x -> media?.let { bg = poster.keep(x, it.frame.width, it.frame.height) } }, m) }
@@ -173,7 +173,7 @@ fun ShareScreen(trips: List<TripMeta>, first: Piece = Piece.MAP, onBack: () -> U
     }
 }
 
-private fun saved(ctx: Context, ok: Boolean) = android.widget.Toast.makeText(ctx, if (ok) "Salvo na galeria, na pasta GRID" else "Não foi possível salvar", android.widget.Toast.LENGTH_SHORT).show()
+private fun saved(ctx: Context, ok: Boolean) = android.widget.Toast.makeText(ctx, if (ok) "Salvo na galeria, na pasta PITDASH" else "Não foi possível salvar", android.widget.Toast.LENGTH_SHORT).show()
 
 /** A mesma pintura da imagem final, em escala. Um dedo move a peça tocada (ou a foto), dois dedos mudam o tamanho. */
 @Composable

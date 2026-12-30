@@ -123,7 +123,7 @@ fun SensorPicker(onClose: () -> Unit, onPick: (SensorDef) -> Unit) {
     Sheet("Escolha o sensor", onClose) {
         Field("Buscar", q, { q = it })
         if (sup != null) Toggle("Mostrar todos", "Desligado, mostra só o que a ECU do seu carro oferece", all) { all = it }
-        for ((title, src) in listOf("Calculados pelo GRID" to setOf(Source.DERIVED), "Direto da ECU" to setOf(Source.ECU, Source.ADAPTER), "Do aparelho" to setOf(Source.GPS, Source.DEVICE))) {
+        for ((title, src) in listOf("Calculados pelo PITDASH" to setOf(Source.DERIVED), "Direto da ECU" to setOf(Source.ECU, Source.ADAPTER), "Do aparelho" to setOf(Source.GPS, Source.DEVICE))) {
             val l = list.filter { it.source in src }
             if (l.isEmpty()) continue
             Heading(title)

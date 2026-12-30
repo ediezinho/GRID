@@ -86,8 +86,8 @@ fun Icon(i: Ico, size: Dp, tint: Color = LocalColors.current.text, label: String
 @Composable
 fun Logo(height: Dp, color: Color = LocalColors.current.text, accent: Color = color) {
     val ps = remember { LogoPath.letters.map { PathParser().parsePathString(it).toPath() } }
-    Canvas(Modifier.size(height * LogoPath.WIDTH / 100f, height).semantics { contentDescription = "GRID" }) {
+    Canvas(Modifier.size(height * LogoPath.WIDTH / 100f, height).semantics { contentDescription = "PITDASH" }) {
         val k = size.height / 100f
-        withTransform({ scale(k, k, androidx.compose.ui.geometry.Offset.Zero) }) { ps.forEachIndexed { i, p -> drawPath(p, if (i == 2) accent else color) } }
+        withTransform({ scale(k, k, androidx.compose.ui.geometry.Offset.Zero) }) { ps.forEachIndexed { i, p -> drawPath(p, if (i == 1) accent else color) } }
     }
 }

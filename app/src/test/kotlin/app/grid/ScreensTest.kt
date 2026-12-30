@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.ui.unit.dp
 import app.grid.data.GridJson
 import app.grid.drive.AccelMark
@@ -210,6 +211,22 @@ class ScreensTest {
         drag(500f, 60f); kotlin.test.assertEquals(1, pager.currentPage, "arrasto pelo velocímetro")
         drag(300f, 520f); kotlin.test.assertEquals(0, pager.currentPage, "volta")
         drag(900f, 460f); kotlin.test.assertEquals(1, pager.currentPage, "arrasto pelo minimapa")
+    }
+
+    /** O logo é largo: em celular estreito ele encolhe em vez de passar por baixo dos botões, qualquer que seja o aviso do leitor. */
+    @Test fun logoNaoEncostaNosBotoes() {
+        rule.mainClock.autoAdvance = false
+        val w = androidx.compose.runtime.mutableIntStateOf(1024)
+        app.grid.drive.Drive::class.java.getDeclaredField("_tripId").apply { isAccessible = true }.let { @Suppress("UNCHECKED_CAST") (it.get(g.drive) as kotlinx.coroutines.flow.MutableStateFlow<String?>).value = "x" }
+        rule.setContent { GridTheme(g, 0xFF00D5C0, true) { androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.width(w.intValue.dp)) { Dash(0) } } }
+        fun at(m: androidx.compose.ui.test.SemanticsMatcher) = rule.onNode(m, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val desc = { t: String -> androidx.compose.ui.test.hasContentDescription(t) }
+        for (width in listOf(320, 360, 411, 600, 720, 899, 900, 1024)) for (st in listOf(ObdState.Online("a", "b", emptySet()), ObdState.WaitingEcu("a"), ObdState.Idle, ObdState.Connecting("a"))) {
+            w.intValue = width; g.drive.engine.setState(st); repeat(4) { rule.mainClock.advanceTimeBy(100); Thread.sleep(5) }
+            val logo = at(desc("PITDASH")); val menu = at(desc("Menu")); val next = if (width > 560) at(androidx.compose.ui.test.hasText(" Trajeto  ")) else at(desc("Conexão OBD"))
+            check(logo.left >= menu.right - 1 && logo.right <= next.left) { "$width dp, $st: logo $logo, depois vem $next" }
+            check(logo.height >= 8) { "$width dp, $st: logo com ${logo.height}" }
+        }
     }
 
     /** Reproduz a queda da 0.1.1: criar página pelo editor e pular para ela, apagar a última, trocar por preset menor. */

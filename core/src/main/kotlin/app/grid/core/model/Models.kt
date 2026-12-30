@@ -143,7 +143,7 @@ data class Level(val number: Int, val points: Int, val from: Int, val next: Int)
     }
 }
 
-/** Arquivo .grid trocado entre amigos: um cartão de piloto ou um percurso com seus tempos. */
+/** Arquivo .pitdash trocado entre amigos: um cartão de piloto ou um percurso com seus tempos. */
 @Serializable
 data class ShareFile(val version: Int = 1, val from: DriverProfile, val route: Route? = null, val runs: List<Run> = emptyList())
 

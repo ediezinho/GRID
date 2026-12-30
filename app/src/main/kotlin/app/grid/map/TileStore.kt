@@ -38,7 +38,7 @@ open class TileStore(private val dir: File) {
                     val raw = load(z, Math.floorMod(x, n), y)
                     (if (raw.isEmpty()) emptyList() else Mvt.decode(raw)).also { memory.put(key, it) }
                 } catch (e: CancellationException) { throw e }
-                catch (e: Exception) { Log.d("GRID", "tile $key: ${e.message}"); retryAt[key] = System.currentTimeMillis() + 8000; null }
+                catch (e: Exception) { Log.d("PITDASH", "tile $key: ${e.message}"); retryAt[key] = System.currentTimeMillis() + 8000; null }
             }
         }
     }
@@ -65,7 +65,7 @@ open class TileStore(private val dir: File) {
     private fun get(u: String): ByteArray {
         val c = URL(u).openConnection() as HttpURLConnection
         c.connectTimeout = 8000; c.readTimeout = 12000
-        c.setRequestProperty("User-Agent", "GRID-Android")
+        c.setRequestProperty("User-Agent", "PITDASH-Android")
         c.setRequestProperty("Accept-Encoding", "gzip")
         try {
             if (c.responseCode == 404 || c.responseCode == 204) return ByteArray(0)

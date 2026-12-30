@@ -46,7 +46,7 @@ object Updater {
         state.value = UpdateState.Downloading(0f)
         scope.launch(Dispatchers.IO) {
             try {
-                val f = File(ctx.cacheDir, "update/GRID-${info.version}.apk").apply { parentFile?.deleteRecursively(); parentFile?.mkdirs() }
+                val f = File(ctx.cacheDir, "update/PITDASH-${info.version}.apk").apply { parentFile?.deleteRecursively(); parentFile?.mkdirs() }
                 val c = open(info.apkUrl); val total = c.contentLength
                 c.inputStream.use { i -> f.outputStream().use { o ->
                     val b = ByteArray(65536); var sum = 0L
@@ -60,7 +60,7 @@ object Updater {
     }
 
     private fun open(u: String) = (URL(u).openConnection() as HttpURLConnection).apply {
-        connectTimeout = 10_000; readTimeout = 20_000; setRequestProperty("User-Agent", "GRID-Android")
+        connectTimeout = 10_000; readTimeout = 20_000; setRequestProperty("User-Agent", "PITDASH-Android")
         if (responseCode != 200) error("HTTP $responseCode")
     }
 }

@@ -21,7 +21,7 @@ import kotlinx.coroutines.*
 
 /**
  * Mantém a leitura viva com outro app na frente ou a tela apagada, e só nesse caso.
- * O Android obriga um serviço assim a mostrar uma notificação, então ele não existe com o GRID aberto nem com o carro parado.
+ * O Android obriga um serviço assim a mostrar uma notificação, então ele não existe com o PITDASH aberto nem com o carro parado.
  */
 class DriveService : Service() {
     private var job: Job? = null
@@ -32,7 +32,7 @@ class DriveService : Service() {
         val g = GridApp.graph
         if (i?.action == STOP) { g.camera.stopRecording(); g.drive.stop(); quit(); return START_NOT_STICKY }
         try { ServiceCompat.startForeground(this, 1, notification(), types(this)) }
-        catch (e: Exception) { Log.w("GRID", "serviço sem primeiro plano", e); quit(); return START_NOT_STICKY }
+        catch (e: Exception) { Log.w("PITDASH", "serviço sem primeiro plano", e); quit(); return START_NOT_STICKY }
         g.drive.start()
         if (job == null) job = g.scope.launch(Dispatchers.Main) {
             var idle = 0; var trip = false
@@ -61,7 +61,7 @@ class DriveService : Service() {
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         val stop = PendingIntent.getService(this, 1, Intent(this, DriveService::class.java).setAction(STOP), PendingIntent.FLAG_IMMUTABLE)
         // Texto fixo e nunca atualizado: se o piloto deslizar para tirar, ela não volta.
-        return NotificationCompat.Builder(this, "background").setSmallIcon(R.drawable.ic_stat).setContentTitle("Trajeto em andamento").setContentText("O GRID segue lendo o carro")
+        return NotificationCompat.Builder(this, "background").setSmallIcon(R.drawable.ic_stat).setContentTitle("Trajeto em andamento").setContentText("O PITDASH segue lendo o carro")
             .setSilent(true).setPriority(NotificationCompat.PRIORITY_MIN).setVisibility(NotificationCompat.VISIBILITY_SECRET).setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_DEFERRED)
             .setContentIntent(open).setOnlyAlertOnce(true).addAction(0, "Encerrar", stop).build()
     }
@@ -92,12 +92,12 @@ class DriveService : Service() {
         /** Já achou o leitor e espera a ECU: alguém acabou de entrar no carro e abriu o Waze. */
         internal fun arriving(g: Graph): Boolean = !g.drive.demo && g.drive.obd.value.let { it is ObdState.WaitingEcu || it is ObdState.Connecting && it.linked }
 
-        /** Chamado quando o GRID sai da frente (ainda dentro da janela em que o Android permite) e pelo Android Auto. */
+        /** Chamado quando o PITDASH sai da frente (ainda dentro da janela em que o Android permite) e pelo Android Auto. */
         fun keepAlive(c: Context) {
             val g = GridApp.graph
             if (!g.inCar && !busy(g) && !arriving(g)) return
             if (Build.VERSION.SDK_INT >= 29 && types(c) == 0) return
-            runCatching { ContextCompat.startForegroundService(c, Intent(c, DriveService::class.java)) }.onFailure { Log.w("GRID", "serviço", it) }
+            runCatching { ContextCompat.startForegroundService(c, Intent(c, DriveService::class.java)) }.onFailure { Log.w("PITDASH", "serviço", it) }
         }
     }
 }

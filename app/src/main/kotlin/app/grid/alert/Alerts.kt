@@ -40,7 +40,7 @@ class Alerts(private val ctx: Context, private val store: Store, private val sco
     /** O alerta que acabou de chegar, para a faixa no painel. */
     val fresh = MutableSharedFlow<Alert>(extraBufferCapacity = 8, onBufferOverflow = BufferOverflow.DROP_OLDEST)
 
-    init { scope.launch(Dispatchers.IO) { _list.drop(1).debounce(300).collect { l -> runCatching { file.writeAtomic(GridJson.encodeToString(l)) }.onFailure { Log.e("GRID", "alertas", it) } } } }
+    init { scope.launch(Dispatchers.IO) { _list.drop(1).debounce(300).collect { l -> runCatching { file.writeAtomic(GridJson.encodeToString(l)) }.onFailure { Log.e("PITDASH", "alertas", it) } } } }
 
     fun post(kind: AlertKind, title: String, text: String, key: String? = null, demo: Boolean = false) {
         val a = Alert(newId(), System.currentTimeMillis(), kind, title, text, key, demo = demo)
@@ -67,7 +67,7 @@ class Alerts(private val ctx: Context, private val store: Store, private val sco
         fresh.tryEmit(a)
         val s = store.state.value
         val wanted = when (a.kind) { AlertKind.FRIEND -> s.notifyFriends; AlertKind.FAULT, AlertKind.CAR -> s.notifyCar; else -> false }
-        if (wanted && !a.demo && !onScreen()) runCatching { notify(a) }.onFailure { Log.w("GRID", "notificação", it) }
+        if (wanted && !a.demo && !onScreen()) runCatching { notify(a) }.onFailure { Log.w("PITDASH", "notificação", it) }
     }
 
     private fun notify(a: Alert) {

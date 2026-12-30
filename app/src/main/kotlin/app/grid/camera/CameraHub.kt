@@ -111,7 +111,7 @@ class CameraHub(private val ctx: Context, private val store: Store, private val 
         // Blocos de 3 min: se a energia cair, perde-se só o bloco aberto.
         rotateJob = scope.launch { delay(180_000); post { if (recorder != null) { finishRecorder(); if (newRecorder(i)) configure() else recording.value = false } } }
         true
-    } catch (e: Exception) { Log.w("GRID", "gravador", e); error.value = "Esta câmera não aceita gravação"; recorder = null; false }
+    } catch (e: Exception) { Log.w("PITDASH", "gravador", e); error.value = "Esta câmera não aceita gravação"; recorder = null; false }
 
     private fun finishRecorder() { rotateJob?.cancel(); runCatching { session?.stopRepeating() }; recorder?.let { r -> runCatching { r.stop() }; runCatching { r.release() } }; recorder = null }
 
@@ -140,7 +140,7 @@ class CameraHub(private val ctx: Context, private val store: Store, private val 
                 override fun onDisconnected(d: CameraDevice) { opening = false; d.close(); if (d.id != openId) { ensure(); return }; device = null; session = null; error.value = "Outro app está usando a câmera"; retry() }
                 override fun onError(d: CameraDevice, e: Int) { opening = false; d.close(); if (d.id != openId) { ensure(); return }; device = null; session = null; error.value = "A câmera não abriu (código $e)"; retry() }
             }, handler)
-        } catch (e: Exception) { opening = false; Log.w("GRID", "câmera", e); error.value = "A câmera não está disponível"; retry() }
+        } catch (e: Exception) { opening = false; Log.w("PITDASH", "câmera", e); error.value = "A câmera não está disponível"; retry() }
     }
 
     private fun retry() { handler.postDelayed({ if (device == null && (previews.isNotEmpty() || recorder != null)) ensure() }, wait); wait = (wait * 2).coerceAtMost(5000) }
@@ -163,16 +163,16 @@ class CameraHub(private val ctx: Context, private val store: Store, private val 
                         q.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_VIDEO)
                         s.setRepeatingRequest(q.build(), null, handler)
                         if (rec != null && !started(rec)) { recorder?.start(); startedSurface = rec }
-                    } catch (e: Exception) { Log.w("GRID", "sessão da câmera", e) }
+                    } catch (e: Exception) { Log.w("PITDASH", "sessão da câmera", e) }
                 }
                 override fun onConfigureFailed(s: CameraCaptureSession) { error.value = "A câmera recusou esta combinação" }
             }, handler)
-        } catch (e: Exception) { Log.w("GRID", "câmera", e) }
+        } catch (e: Exception) { Log.w("PITDASH", "câmera", e) }
     }
 
     private var startedSurface: Surface? = null
     private fun started(s: Surface) = startedSurface === s
 
     private fun closeDevice() { runCatching { session?.close() }; runCatching { device?.close() }; session = null; device = null; openId = null; active.value = null }
-    private fun post(f: () -> Unit) { handler.post { runCatching(f).onFailure { Log.w("GRID", "câmera", it) } } }
+    private fun post(f: () -> Unit) { handler.post { runCatching(f).onFailure { Log.w("PITDASH", "câmera", it) } } }
 }

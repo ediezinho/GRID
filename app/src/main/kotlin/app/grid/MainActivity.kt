@@ -60,7 +60,7 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch { combine(g.drive.tripFlow, g.store.state.map { it.autoRecord to it.recordCamera }.distinctUntilChanged()) { t, (a, c) -> Triple(t != null, a, c) }.collectLatest { (trip, auto, cam) ->
             if (auto && trip && !g.drive.demo) { g.camera.startRecording(cam) } else if (auto && !trip && g.camera.recording.value) g.camera.stopRecording()
         } }
-        lifecycleScope.launch { Updater.state.collect { u -> if (u is UpdateState.Available) g.alerts.post(AlertKind.APP, "Versão ${u.info.version} do GRID", "Toque para baixar em Ajustes", "update:${u.info.version}") } }
+        lifecycleScope.launch { Updater.state.collect { u -> if (u is UpdateState.Available) g.alerts.post(AlertKind.APP, "Versão ${u.info.version} do PITDASH", "Toque para baixar em Ajustes", "update:${u.info.version}") } }
         val need = buildList {
             add(Manifest.permission.ACCESS_FINE_LOCATION); add(Manifest.permission.ACCESS_COARSE_LOCATION)
             if (Build.VERSION.SDK_INT >= 31) { add(Manifest.permission.BLUETOOTH_CONNECT); add(Manifest.permission.BLUETOOTH_SCAN) }
@@ -70,7 +70,7 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) { Updater.check(this, g.scope, silent = true); g.scope.launch { g.tiles.trim() }; receive(intent) }
     }
 
-    // Com o GRID na frente ele lê direto, sem serviço e sem notificação. O serviço só assume quando outro app entra na frente.
+    // Com o PITDASH na frente ele lê direto, sem serviço e sem notificação. O serviço só assume quando outro app entra na frente.
     override fun onStart() { super.onStart(); GridApp.graph.run { onScreen = true; drive.start() } }
     override fun onPause() { if (!isChangingConfigurations) DriveService.keepAlive(this); super.onPause() }
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); receive(intent) }
