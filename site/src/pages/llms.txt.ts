@@ -11,7 +11,7 @@ export const GET: APIRoute = async ({ site }) => {
 - Funciona em Android 7 ou mais novo, no celular, no tablet e em multimídia com Android.
 - Precisa de um leitor OBD2 Bluetooth, Bluetooth LE ou Wi-Fi para os dados do motor. Sem leitor, mostra velocidade por GPS, força G, mapa e trajetos.
 - Hoje é instalado por APK. Google Play, Android Auto, iPhone e CarPlay ainda não estão disponíveis.
-- Não tem conta, anúncio nem rastreador. Os dados ficam no aparelho.
+- O app não tem conta, anúncio nem rastreador. Os dados ficam no aparelho.
 
 ## Artigos
 

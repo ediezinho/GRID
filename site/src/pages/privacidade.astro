@@ -3,9 +3,9 @@ import "../styles/texto.css";
 import Base from "../layouts/Base.astro";
 import { GITHUB } from "../config";
 ---
-<Base titulo="Privacidade | PITDASH" resumo="O que o PITDASH guarda, onde fica e com quem o app e o site conversam pela internet." migalhas={[["Privacidade", "/privacidade"]]} datas={["2026-12-30", "2026-12-30"]}>
+<Base titulo="Privacidade | PITDASH" resumo="O que o PITDASH guarda, onde fica e com quem o app e o site conversam pela internet." migalhas={[["Privacidade", "/privacidade"]]} datas={["2026-12-30", "2026-12-31"]}>
   <article class="leitura"><div class="wrap">
-    <h1>Privacidade</h1><p class="lead">Os seus dados ficam no seu aparelho. O PITDASH não tem conta, anúncio nem rastreador.</p><time datetime="2026-12-30">Atualizado em 30 de dezembro de 2026</time>
+    <h1>Privacidade</h1><p class="lead">Os seus dados ficam no seu aparelho. O app não tem conta, anúncio nem rastreador.</p><time datetime="2026-12-31">Atualizado em 31 de dezembro de 2026</time>
     <div class="prosa solta">
       <h2>O que o app guarda no aparelho</h2>
       <p>Painéis, trajetos com localização, percursos, abastecimentos, alertas, perfil do carro e as fotos ou vídeos que você criar. Nada disso é enviado para um servidor nosso. Desinstalar o app apaga os dados dele; o que foi salvo na galeria continua lá.</p>
@@ -24,8 +24,15 @@ import { GITHUB } from "../config";
       </ul>
       <h2>O que você compartilha</h2>
       <p>Imagens, vídeos e percursos só saem do aparelho quando você toca em compartilhar. Nas imagens de trajeto, os 300 metros em volta da saída e da chegada ficam escondidos, a menos que você desligue essa proteção.</p>
-      <h2>Este site</h2>
-      <p>O site não usa cookies nem ferramenta de estatística. Ele é hospedado na Cloudflare, que registra dados técnicos de acesso para funcionar e se proteger. Perto do botão de download, o seu navegador consulta o GitHub para achar a versão mais nova.</p>
+      <h2 id="site">Este site</h2>
+      <p>O site, e só ele, usa o Google Analytics, carregado pelo Google Tag Manager, para contar visitas e saber quais páginas ajudam mais. Não usamos isso para anúncios.</p>
+      <ul>
+        <li><strong>Antes de você escolher:</strong> o Google pode receber um aviso de visita, com dados técnicos como o endereço IP, a página e o navegador. Nenhum cookie do Analytics é gravado.</li>
+        <li><strong>Se você aceitar:</strong> o Analytics grava cookies que começam com <code>_ga</code> para reconhecer o seu navegador nas próximas visitas.</li>
+        <li><strong>Se você recusar:</strong> os cookies do Analytics são apagados e as próximas páginas nem carregam o Google.</li>
+      </ul>
+      <p>A sua resposta fica guardada no navegador. <button class="link" type="button" data-cookies>Mudar minha escolha</button></p>
+      <p>O site é hospedado na Cloudflare, que registra dados técnicos de acesso para funcionar e se proteger. Perto do botão de download, o seu navegador consulta o GitHub para achar a versão mais nova.</p>
       <h2>Doações</h2>
       <p>A doação por Pix acontece no app do seu banco, não neste site. Como em qualquer Pix, quem recebe vê o seu nome, parte do seu CPF, o valor e a mensagem, se você escrever uma. Usamos isso só para reconhecer a doação.</p>
       <h2>Mudanças e contato</h2>

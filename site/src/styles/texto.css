@@ -27,3 +27,4 @@
 .outros { background: var(--deep); }
 @media (max-width: 600px) { .prosa table { font-size: .93rem; } .prosa th, .prosa td { padding: 11px 10px 11px 0; overflow-wrap: anywhere; hyphens: auto; } }
 .perguntas { border-top: 1px solid var(--line); } .perguntas summary { padding-block: 18px; } .perguntas summary::after { top: 24px; } .perguntas h3 { margin: 0; text-wrap: pretty; font-size: 1.15rem; font-weight: 600; line-height: 1.4; } .perguntas details p { margin: 0; padding-bottom: 22px; color: #d9dee2; }
+.prosa button.link { padding: 0; border: 0; background: none; color: #fff; text-decoration: underline; text-underline-offset: .2em; }

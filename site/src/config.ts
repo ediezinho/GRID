@@ -10,6 +10,8 @@ export const LINKS = {
 };
 /** Pix Copia e Cola gerado pelo banco, sem valor. É público: usa uma chave aleatória. */
 export const PIX = "00020101021126580014br.gov.bcb.pix013682327473-e5d6-4d9b-b3a9-b8cae4523d335204000053039865802BR5917EDUARDO N CARDOSO6004MAUA62070503***6304FC43";
+/** Contêiner do Google Tag Manager. O GA4 é configurado dentro dele. */
+export const GTM = "GTM-PGV43JV8";
 export const NOME = "PITDASH";
 /** Quem assina os artigos. A apresentação fica em /sobre. */
 export const AUTOR = {

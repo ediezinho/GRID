@@ -3,6 +3,7 @@ import "../styles/base.css";
 import fonte from "@fontsource-variable/saira/files/saira-latin-standard-normal.woff2?url";
 import Topo from "../components/Topo.astro";
 import Rodape from "../components/Rodape.astro";
+import Cookies from "../components/Cookies.astro";
 import { AUTOR, NOME, RESUMO, GITHUB } from "../config";
 interface Props { titulo: string; resumo?: string; imagem?: string; tipo?: "website" | "article"; schemas?: object[]; indexar?: boolean; /** Caminho até a página, sem o Início. */ migalhas?: [string, string][]; datas?: [string, string]; secao?: string; /** A mesma página em Markdown. */ texto?: string; pagina?: string; /** A página tem textos assinados. */ autor?: boolean; /** O @id do assunto principal da página. */ principal?: string; /** Os dados da página em JSON. */ dados?: string }
 const { titulo, resumo = RESUMO, imagem = "/og/pitdash.png", tipo = "website", schemas = [], indexar = true, migalhas = [], datas, secao, texto, pagina = "WebPage", autor = false, principal, dados } = Astro.props;
@@ -57,6 +58,8 @@ const json = JSON.stringify(grafo).replace(/</g, "\\u003c");
     <Topo />
     <main id="conteudo"><slot /></main>
     <Rodape />
+    <Cookies />
+    <script src="../scripts/medicao.ts"></script>
     <script src="../scripts/site.ts"></script>
   </body>
 </html>
