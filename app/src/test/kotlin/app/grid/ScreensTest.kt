@@ -307,7 +307,7 @@ class ScreensTest {
     @Test @Config(qualifiers = "w411dp-h891dp-port-xhdpi") fun pilotoCelular() { friends(); shot("29_piloto_celular", accent = 0xFFFFD600) { PilotScreen({}) } }
     @Test @Config(qualifiers = "w411dp-h891dp-port-xhdpi") fun trocaDeMarcha() = shot("30_marcha") { ShiftSheet() }
     @Test @Config(qualifiers = "w411dp-h891dp-port-xhdpi") fun trocaDeMarchaClara() = shot("31_marcha_clara", dark = false) { ShiftSheet() }
-    @Test @Config(qualifiers = "w411dp-h891dp-port-xhdpi") fun carroSheet() = shot("32_carro") { CarSheet(g.store.state.value.car) {} }
+    @Test @Config(qualifiers = "w411dp-h891dp-port-xhdpi") fun carroSheet() { val car = g.store.state.value.car; shot("32_carro") { CarSheet(car) {} } }
 
     @Composable private fun ShiftSheet() = androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.fillMaxSize().background(LocalColors.current.bg).padding(12.dp), androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp)) {
         Logo(64.dp); Logo(20.dp)
