@@ -41,21 +41,10 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: npx wrangler d1 list > /dev/null || { echo "::error::O token não abre o D1. Confira a permissão D1 e o ID da conta."; exit 1; }
-      - name: Montar o site com o endereço certo
+      - name: Montar o site
         if: steps.conta.outputs.tem == 'sim'
         working-directory: site
-        env:
-          TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CONTA: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          PROPRIO: ${{ vars.SITE_URL }}
-        run: |
-          # Com domínio próprio, crie a variável SITE_URL no repositório. Sem ela, vale o endereço grátis da conta.
-          if [ -z "$PROPRIO" ]; then
-            sub=$(curl -fsS -H "Authorization: Bearer $TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CONTA/workers/subdomain" | jq -r '.result.subdomain // empty')
-            test -n "$sub" || { echo "::error::A conta ainda não tem endereço workers.dev. Abra Workers & Pages na Cloudflare uma vez e rode de novo."; exit 1; }
-            PROPRIO="https://pitdash.$sub.workers.dev"
-          fi
-          SITE_URL="$PROPRIO" npm run build
+        run: npm run build
       - name: Publicar
         if: steps.conta.outputs.tem == 'sim'
         env:
@@ -69,4 +58,17 @@ jobs:
           # Endereço novo pode levar alguns minutos para responder.
           curl -fsS --retry 20 --retry-delay 10 --retry-all-errors "$url/v1/health"
           curl -fsS --retry 5 --retry-delay 5 --retry-all-errors "$url/" | grep -q '<title>PITDASH'
-          echo "Site e servidor no ar: $url" >> "$GITHUB_STEP_SUMMARY"
+          casa=https://pitdash.app
+          curl -fsS --retry 5 --retry-delay 5 --retry-all-errors "$casa/v1/health"
+          curl -fsS "$casa/" | grep -q "<link rel=\"canonical\" href=\"$casa/\"" || { echo "::error::$casa não abre a página inicial nova"; exit 1; }
+          curl -fsS "$casa/sitemap-index.xml" | grep -q "$casa/" || { echo "::error::Mapa do site com o endereço errado"; exit 1; }
+          echo "Site e servidor no ar: $casa" >> "$GITHUB_STEP_SUMMARY"
+      - name: Conferir se buscadores e IAs conseguem ler
+        if: steps.conta.outputs.tem == 'sim'
+        run: |
+          curl -sS https://pitdash.app/robots.txt
+          for robo in Googlebot Bingbot GPTBot OAI-SearchBot ChatGPT-User ClaudeBot PerplexityBot; do
+            c=$(curl -s -o /dev/null -w '%{http_code}' -A "Mozilla/5.0 (compatible; $robo/1.0)" https://pitdash.app/artigos/o-que-e-obd2)
+            echo "$robo $c"; [ "$c" = 200 ] || echo "::warning::A Cloudflare respondeu $c para $robo"
+          done
+          echo "www $(curl -s -o /dev/null -w '%{http_code}' https://www.pitdash.app/ || true)"

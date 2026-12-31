@@ -1,5 +1,7 @@
 # PITDASH
 
+**[pitdash.app](https://pitdash.app)**
+
 Painel OBD2 para Android, multimídia do carro e Android Auto. Lê o carro por um leitor OBD2 (Bluetooth ou Wi-Fi), o GPS e os sensores do aparelho.
 
 ## O que já faz
@@ -51,7 +53,7 @@ O site fica em `site/` (Astro) e a API em `server/` (Cloudflare Workers). Os doi
 
 - Links das lojas e código Pix da doação: `site/src/config.ts`. Loja sem link fica com o botão desativado, com "em breve".
 - Artigo novo: um arquivo `.md` em `site/src/content/artigos/`. O cabeçalho pede resumo, pontos principais, perguntas e fontes; deles saem o quadro da página, os dados estruturados e a versão em texto para IAs (`/artigos/nome.md` e `/llms.txt`). Ao mudar um texto, atualize `atualizado`.
-- Domínio próprio: variável `SITE_URL` em Settings → Secrets and variables → Actions → Variables.
+- Endereço: https://pitdash.app, definido em `site/astro.config.mjs`. O endereço `workers.dev` leva para ele.
 - Vídeos: gravados do app de verdade por `SiteMediaTest` e preparados por `site/scripts/media.sh`.
 
 ```bash

@@ -1,6 +1,10 @@
 import { CORES_ABERTURA, SEGUNDOS_POR_COR, ADIANTE } from "../data/hero";
 import { REPO } from "../config";
 
+// Quem abre o endereço antigo da Cloudflare ou o www vai para o oficial, na mesma página.
+const casa = new URL(import.meta.env.SITE);
+if (location.host !== casa.host && (location.hostname.endsWith(".workers.dev") || location.host === `www.${casa.host}`)) location.replace(casa.origin + location.pathname + location.search + location.hash);
+
 const $ = <T extends Element = HTMLElement>(s: string) => document.querySelector<T>(s);
 const $$ = <T extends Element = HTMLElement>(s: string) => [...document.querySelectorAll<T>(s)];
 const calmo = matchMedia("(prefers-reduced-motion: reduce)");
