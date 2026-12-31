@@ -9,4 +9,6 @@ export const LINKS = {
   doacao: "",
 };
 export const NOME = "PITDASH";
+/** Quem assina os artigos. A apresentação fica em /sobre. */
+export const AUTOR = { nome: "Eduardo Cardoso", sobre: "Criou o PITDASH, decide o rumo do app e assina os artigos deste site.", url: "/sobre#eduardo-cardoso" };
 export const RESUMO = "Painel de telemetria OBD2 para Android: giro, velocidade, consumo, mapa, trajetos e códigos de falha no celular ou na multimídia. Grátis e sem anúncios.";

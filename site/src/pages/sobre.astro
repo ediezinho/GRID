@@ -1,9 +1,9 @@
 ---
 import "../styles/texto.css";
 import Base from "../layouts/Base.astro";
-import { GITHUB } from "../config";
+import { AUTOR, GITHUB } from "../config";
 ---
-<Base titulo="Sobre o PITDASH e os nossos artigos" resumo="Quem faz o PITDASH, por que ele é grátis, como os artigos são escritos e conferidos e como avisar a gente de um erro." migalhas={[["Sobre", "/sobre"]]} pagina="AboutPage" principal="/#org">
+<Base titulo="Sobre o PITDASH e os nossos artigos" resumo="Quem faz o PITDASH, por que ele é grátis, como os artigos são escritos e conferidos e como avisar a gente de um erro." migalhas={[["Sobre", "/sobre"]]} autor pagina="AboutPage" principal="/#org">
   <article class="leitura"><div class="wrap">
     <h1>Sobre o PITDASH</h1><p class="lead">Um painel de telemetria para quem gosta de saber o que o carro está fazendo.</p>
     <div class="prosa solta">
@@ -11,6 +11,8 @@ import { GITHUB } from "../config";
       <p>O PITDASH é um aplicativo independente, feito no Brasil. Ele lê o carro por um leitor OBD2, junta com o GPS e a força G do aparelho e mostra tudo num painel que cada pessoa monta do seu jeito.</p>
       <p>É grátis, sem anúncios e sem conta. O código é público, então qualquer pessoa pode conferir o que o app faz <a href={GITHUB} rel="noopener">na página do projeto</a>. Quem quiser ajudar a manter o projeto pode <a href="/#apoie">fazer uma doação</a>.</p>
       <p>Não temos vínculo com montadoras, fabricantes de leitores, Google ou Apple.</p>
+      <h2 id="eduardo-cardoso">{AUTOR.nome}</h2>
+      <p>{AUTOR.sobre}</p>
       <h2 id="artigos">Como fazemos os artigos</h2>
       <ul>
         <li><strong>De onde vem a informação:</strong> de leis e normas, órgãos públicos, documentação técnica e do próprio código do app. As fontes ficam no fim de cada artigo.</li>
