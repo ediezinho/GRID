@@ -1,14 +1,16 @@
 ---
 import type { CollectionEntry } from "astro:content";
 import Capa from "./Capa.astro";
+import { minutos } from "../data/artigo";
 interface Props { artigo: CollectionEntry<"artigos"> }
 const { artigo } = Astro.props;
 ---
-<article class="rise"><a href={`/artigos/${artigo.id}`}><div class="foto"><Capa tipo={artigo.data.capa} /></div><h3>{artigo.data.titulo}</h3><p>{artigo.data.resumo}</p></a></article>
+<article class="rise"><a href={`/artigos/${artigo.id}`}><div class="foto"><Capa tipo={artigo.data.capa} /></div><h3>{artigo.data.titulo}</h3><p>{artigo.data.resumo}</p><p class="tempo">{minutos(artigo)} min de leitura</p></a></article>
 <style>
   a { display: block; text-decoration: none; }
   .foto { aspect-ratio: 16 / 10; overflow: hidden; border-radius: 10px; margin-bottom: 20px; }
   .foto :global(svg) { transition: transform .5s cubic-bezier(.2, .8, .2, 1); } a:hover .foto :global(svg) { transform: scale(1.06); }
   h3 { font-size: 1.35rem; } a:hover h3 { text-decoration: underline; text-decoration-thickness: 2px; }
+  .tempo { font-size: .92rem; }
   p { color: var(--dim); margin-top: 8px; font-size: 1rem; }
 </style>

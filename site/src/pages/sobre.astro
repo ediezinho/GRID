@@ -1,0 +1,28 @@
+---
+import "../styles/texto.css";
+import Base from "../layouts/Base.astro";
+import { GITHUB } from "../config";
+---
+<Base titulo="Sobre o PITDASH e os nossos artigos" resumo="Quem faz o PITDASH, por que ele é grátis, como os artigos são escritos e conferidos e como avisar a gente de um erro." migalhas={[["Sobre", "/sobre"]]} pagina="AboutPage" principal="/#org">
+  <article class="leitura"><div class="wrap">
+    <h1>Sobre o PITDASH</h1><p class="lead">Um painel de telemetria para quem gosta de saber o que o carro está fazendo.</p>
+    <div class="prosa solta">
+      <h2>O projeto</h2>
+      <p>O PITDASH é um aplicativo independente, feito no Brasil. Ele lê o carro por um leitor OBD2, junta com o GPS e a força G do aparelho e mostra tudo num painel que cada pessoa monta do seu jeito.</p>
+      <p>É grátis, sem anúncios e sem conta. O código é público, então qualquer pessoa pode conferir o que o app faz <a href={GITHUB} rel="noopener">na página do projeto</a>. Quem quiser ajudar a manter o projeto pode <a href="/#apoie">fazer uma doação</a>.</p>
+      <p>Não temos vínculo com montadoras, fabricantes de leitores, Google ou Apple.</p>
+      <h2 id="artigos">Como fazemos os artigos</h2>
+      <ul>
+        <li><strong>De onde vem a informação:</strong> de leis e normas, órgãos públicos, documentação técnica e do próprio código do app. As fontes ficam no fim de cada artigo.</li>
+        <li><strong>O que é do app:</strong> quando um texto diz como o PITDASH calcula ou mostra algo, isso foi conferido no código.</li>
+        <li><strong>Uso de IA:</strong> os textos são escritos com ajuda de inteligência artificial, a partir dessas fontes.</li>
+        <li><strong>Limites:</strong> os artigos explicam como as coisas funcionam. Eles não substituem o manual do seu carro nem o diagnóstico de um profissional.</li>
+        <li><strong>Sem publicidade:</strong> não recebemos para indicar leitores, peças ou oficinas.</li>
+      </ul>
+      <h2>Correções</h2>
+      <p>Quando mudamos algo importante, a data de última atualização muda junto. Se você achou um erro, <a href={`${GITHUB}/issues`} rel="noopener">conte para a gente no GitHub</a>. As mensagens lá são públicas.</p>
+      <h2>Privacidade</h2>
+      <p>O que o app e este site guardam está em <a href="/privacidade">Privacidade</a>.</p>
+    </div>
+  </div></article>
+</Base>

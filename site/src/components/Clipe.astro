@@ -1,6 +1,10 @@
 ---
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 /** Vídeo mudo em repetição, no lugar de um GIF: mesma cara, uma fração do peso. Só carrega e toca quando aparece na tela. */
 interface Props { nome: string; w: number; h: number; alt: string; pressa?: boolean }
 const { nome, w, h, alt, pressa } = Astro.props;
+// O número muda quando o arquivo muda, para ninguém ver um vídeo velho guardado no navegador.
+const v = (f: string) => `/media/${f}?v=${createHash("sha1").update(readFileSync(`public/media/${f}`)).digest("hex").slice(0, 8)}`;
 ---
-<video class="clipe" width={w} height={h} poster={`/media/${nome}.webp`} data-src={`/media/${nome}.mp4`} data-pressa={pressa} muted loop playsinline preload="none" role="img" aria-label={alt}></video>
+<video class="clipe" width={w} height={h} poster={v(`${nome}.webp`)} data-src={v(`${nome}.mp4`)} data-pressa={pressa} muted loop playsinline preload="none" role="img" aria-label={alt}></video>

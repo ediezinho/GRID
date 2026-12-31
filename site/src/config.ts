@@ -9,4 +9,4 @@ export const LINKS = {
   doacao: "",
 };
 export const NOME = "PITDASH";
-export const RESUMO = "Painel OBD2 para Android: giro, velocidade, consumo, mapa, trajetos e códigos de falha do seu carro no celular ou na multimídia. Grátis e sem anúncios.";
+export const RESUMO = "Painel de telemetria OBD2 para Android: giro, velocidade, consumo, mapa, trajetos e códigos de falha no celular ou na multimídia. Grátis e sem anúncios.";

@@ -1,0 +1,32 @@
+import type { APIRoute } from "astro";
+import { getCollection } from "astro:content";
+import { APK, GITHUB, RESUMO } from "../config";
+/** Índice do site para assistentes de IA, no formato de llmstxt.org. */
+export const GET: APIRoute = async ({ site }) => {
+  const u = (p: string) => new URL(p, site).href; const l = (await getCollection("artigos")).sort((a, b) => a.id.localeCompare(b.id));
+  return new Response(`# PITDASH
+
+> ${RESUMO}
+
+- Funciona em Android 7 ou mais novo, no celular, no tablet e em multimídia com Android.
+- Precisa de um leitor OBD2 Bluetooth, Bluetooth LE ou Wi-Fi para os dados do motor. Sem leitor, mostra velocidade por GPS, força G, mapa e trajetos.
+- Hoje é instalado por APK. Google Play, Android Auto, iPhone e CarPlay ainda não estão disponíveis.
+- Não tem conta, anúncio nem rastreador. Os dados ficam no aparelho.
+
+## Artigos
+
+${l.map((a) => `- [${a.data.titulo}](${u(`/artigos/${a.id}.md`)}): ${a.data.resumo}`).join("\n")}
+
+## Site
+
+- [Página inicial](${u("/")}): recursos, como funciona, download e dúvidas comuns
+- [Sobre](${u("/sobre")}): quem faz o app e como os artigos são escritos
+- [Privacidade](${u("/privacidade")}): o que o app guarda e com quem conversa
+- [Download](${APK}): versão mais nova do APK
+- [Código e problemas](${GITHUB})
+
+## Opcional
+
+- [Todos os artigos num arquivo só](${u("/llms-full.txt")})
+`);
+};

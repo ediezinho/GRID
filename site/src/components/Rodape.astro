@@ -6,20 +6,20 @@ import { GITHUB } from "../config";
   <div class="wrap">
     <Logo class="grande" altura={100} />
     <div class="cols">
-      <p>Painel OBD2 para Android, multimídia e, em breve, Android Auto.</p>
+      <p>Painel de telemetria com conexão com OBD2 para Android, multimídia e, em breve, Android Auto, iOS e CarPlay.</p>
       <nav aria-label="Rodapé">
         <a href="/#recursos">Recursos</a><a href="/artigos">Artigos</a><a href="/#baixar">Baixar</a><a href="/#apoie">Apoie</a>
-        <a href="/privacidade">Privacidade</a><a href={GITHUB} rel="noopener">GitHub</a><a href={`${GITHUB}/issues`} rel="noopener">Avisar um problema</a>
+        <a href="/sobre">Sobre</a><a href="/privacidade">Privacidade</a><a href={GITHUB} rel="noopener">GitHub</a><a href={`${GITHUB}/issues`} rel="noopener">Avisar um problema</a>
       </nav>
     </div>
-    <p class="fino">Mapas © colaboradores do <a href="https://www.openstreetmap.org/copyright" rel="noopener">OpenStreetMap</a>, servidos pelo <a href="https://openfreemap.org" rel="noopener">OpenFreeMap</a>. Android, Android Auto e Google Play são marcas da Google LLC. App Store é marca da Apple Inc. O PITDASH é independente e não tem vínculo com essas empresas nem com montadoras.</p>
+    <p class="fino">Mapas © colaboradores do <a href="https://www.openstreetmap.org/copyright" rel="noopener">OpenStreetMap</a>, servidos pelo <a href="https://openfreemap.org" rel="noopener">OpenFreeMap</a>. Android, Android Auto e Google Play são marcas da Google LLC. App Store, iPhone e CarPlay são marcas da Apple Inc. O PITDASH é independente e não tem vínculo com essas empresas nem com montadoras.</p>
   </div>
 </footer>
 <style>
   footer { background: var(--deep); padding: clamp(56px, 8vw, 104px) 0 48px; border-top: 1px solid var(--line); }
   footer :global(.grande) { width: 100%; height: auto; color: #fff; }
   .cols { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 24px 64px; margin-block: 44px 36px; }
-  .cols p { max-width: 30ch; }
+  .cols p { max-width: 40ch; }
   nav { display: flex; flex-wrap: wrap; gap: 4px 26px; max-width: 520px; }
   nav a { padding: 8px 0; text-decoration: none; color: var(--dim); } nav a:hover { color: #fff; }
   .fino { font-size: .85rem; color: #8d959c; max-width: 90ch; }

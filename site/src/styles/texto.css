@@ -1,12 +1,28 @@
 .leitura { padding-top: clamp(56px, 8vw, 104px); }
 .migalha { font-size: .95rem; color: var(--dim); margin-bottom: 22px; } .migalha a { color: var(--dim); }
 .leitura h1 { font-size: clamp(2.2rem, 1.3rem + 3.6vw, 4rem); font-weight: 800; max-width: 18ch; }
-.leitura .lead { margin-top: 20px; } .leitura time { display: block; color: var(--dim); font-size: .95rem; margin-top: 20px; }
-.banner { aspect-ratio: 21 / 9; overflow: hidden; border-radius: 14px; margin-block: clamp(32px, 5vw, 56px); }
+.leitura .lead { margin-top: 20px; } .leitura .wrap > time { display: block; color: var(--dim); font-size: .95rem; margin-top: 20px; }
+.autoria { margin-top: 18px; color: var(--dim); font-size: 1rem; } .autoria a { color: #fff; }
+.banner { aspect-ratio: 21 / 9; overflow: hidden; border-radius: 14px; margin-block: clamp(32px, 5vw, 56px) 18px; }
+/* Resumo: a resposta do artigo antes do artigo. */
+.resumo { background: var(--card); border-radius: 14px; padding: clamp(22px, 3.2vw, 44px); }
+.resumo h2, .indice h2, .fontes h2 { font-size: 1.25rem; color: #fff; }
+.resumo .direto { font-size: clamp(1.12rem, 1rem + .5vw, 1.35rem); line-height: 1.55; color: #f2f4f6; margin-top: 12px; max-width: 74ch; }
+.resumo .pontos { margin: 22px 0 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 12px 40px; color: #d9dee2; }
+.resumo .pontos li { position: relative; padding-left: 26px; } .resumo .pontos li::before { content: ""; position: absolute; left: 2px; top: .32em; width: 8px; height: .95em; background: var(--red); border-radius: 2px; transform: skewX(-12deg); }
+.resumo dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 18px 28px; margin: 28px 0 0; padding-top: 24px; border-top: 1px solid var(--line); }
+.resumo dt { color: var(--dim); font-size: .92rem; } .resumo dd { margin: 2px 0 0; color: #fff; font-weight: 600; } .resumo .toda { grid-column: 1 / -1; }
+.resumo .ia { margin-top: 22px; font-size: .95rem; color: var(--dim); } .resumo a { color: #fff; }
+.corpo { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: clamp(32px, 6vw, 88px); margin-top: clamp(40px, 6vw, 72px); align-items: start; }
+.indice { position: sticky; top: 110px; } .indice ol { list-style: none; padding: 0; margin: 14px 0 0; display: grid; } .indice a { display: block; padding: 7px 0; line-height: 1.35; font-size: 1rem; color: var(--dim); text-decoration: none; } .indice a:hover { color: #fff; }
+@media (max-width: 960px) { .corpo { grid-template-columns: minmax(0, 1fr); } .indice { position: static; } }
 .prosa { max-width: 70ch; font-size: 1.1rem; line-height: 1.7; color: #d9dee2; }
-.prosa > * + * { margin-top: 1.15em; } .prosa h2 { font-size: clamp(1.5rem, 1.2rem + 1vw, 2rem); color: #fff; margin-top: 2em; } .prosa h2 + * { margin-top: .7em; } .prosa strong { color: #fff; font-weight: 650; }
+.prosa > :first-child { margin-top: 0; } .prosa > * + * { margin-top: 1.15em; } .prosa h2 { font-size: clamp(1.5rem, 1.2rem + 1vw, 2rem); color: #fff; margin-top: 2em; } .prosa h2 + * { margin-top: .7em; } .prosa strong { color: #fff; font-weight: 650; }
+.prosa h3 { font-size: 1.2rem; color: #fff; margin-top: 1.7em; } .prosa h3 + * { margin-top: .4em; } .prosa blockquote { margin-inline: 0; padding: 18px 22px; background: var(--card); border-radius: 10px; color: #fff; }
+.prosa h2, .fontes { scroll-margin-top: 110px; } .solta { margin-top: clamp(36px, 5vw, 56px); }
 .prosa li + li { margin-top: .5em; } .prosa ul, .prosa ol { padding-left: 1.3em; } .prosa li::marker { color: var(--red); font-weight: 700; } .prosa a { color: #fff; }
 .rolagem { overflow-x: auto; } .prosa table { width: 100%; border-collapse: collapse; font-size: 1rem; line-height: 1.45; } .prosa th { text-align: left; color: #fff; font-weight: 650; border-bottom: 2px solid #5b636b; } .prosa th, .prosa td { padding: 13px 18px 13px 0; vertical-align: top; } .prosa td { border-bottom: 1px solid var(--line); }
-.fontes { margin-top: 56px; padding-top: 24px; border-top: 1px solid var(--line); font-size: 1rem; color: var(--dim); max-width: 70ch; } .fontes ul { padding-left: 1.2em; margin: 8px 0 0; }
+.fontes { margin-top: 56px; padding-top: 24px; border-top: 1px solid var(--line); font-size: 1rem; color: var(--dim); max-width: 70ch; } .fontes ul { padding-left: 1.2em; margin: 10px 0 0; } .fontes li + li { margin-top: 6px; } .fontes p { margin-top: 22px; } .fontes a { overflow-wrap: anywhere; }
 .lista { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap: 56px 32px; margin-top: clamp(40px, 6vw, 72px); }
 .outros { background: var(--deep); }
+@media (max-width: 600px) { .prosa table { font-size: .93rem; } .prosa th, .prosa td { padding: 11px 10px 11px 0; overflow-wrap: anywhere; hyphens: auto; } }

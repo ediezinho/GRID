@@ -110,9 +110,9 @@ class SiteMediaTest {
     private fun mix(a: Long, b: Long, t: Float): Long { var r = 0xFFL; for (s in listOf(16, 8, 0)) { val x = a shr s and 0xFF; val y = b shr s and 0xFF; r = r shl 8 or (x + ((y - x) * t).toLong()) }; return r }
 
     /** O destaque da página inicial. As cores e os tempos são os mesmos de site/src/data/hero.ts. */
-    @Test fun abertura() {
-        g.store.applyPreset(Defaults.presets()[3]); calm = true; drive(900.0); calm = false; drive(12.0)
-        val colors = listOf(0xFFE10600, 0xFF2E9BFF, 0xFFFFD600, 0xFF00D5C0); accent.longValue = colors[0]
+    @Test @Config(qualifiers = "w960dp-h432dp-land-xhdpi") fun abertura() {
+        drive(33.0)
+        val colors = listOf(0xFF00D5C0, 0xFFE10600, 0xFFFFD600, 0xFF2E9BFF); accent.longValue = colors[0]
         screen { Dash(0) }
         film("abertura", 12.5) { i -> val k = i / (3 * FPS); val f = i % (3 * FPS); val from = colors[k % 4]; accent.longValue = if (f < 3 * FPS - 12) from else mix(from, colors[(k + 1) % 4], (f - (3 * FPS - 12)) / 12f) }
     }

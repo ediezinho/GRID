@@ -12,7 +12,7 @@ loop() { # nome segundos largura altura crf
   ffmpeg -loglevel error -y -i "$out/$1.mp4" -frames:v 1 -c:v libwebp -quality 82 "$out/$1.webp"
 }
 still() { ffmpeg -loglevel error -y -i "$in/$1.png" -vf "scale=$3:-2:flags=lanczos" -frames:v 1 -c:v libwebp -quality "${4:-84}" "$out/$2.webp"; }
-loop abertura 12.5 1280 750 24 & loop celular 12.5 480 1040 26 & loop encaixe 9.5 1024 600 25 & wait
+loop abertura 12.5 1440 648 27 & loop celular 12.5 480 1040 26 & loop encaixe 9.5 1024 600 25 & wait
 loop corrida 9 1024 600 27 & loop mapa 9 1024 600 27 & loop marcha 9 960 234 25 & wait
 loop forca 9 800 586 25 & loop consumo 9 800 586 25 & wait
 for c in ciano amarelo vermelho azul verde rosa; do for t in escuro claro; do still "cor_${c}_$t" "cor_${c}_$t" 1200; done; done

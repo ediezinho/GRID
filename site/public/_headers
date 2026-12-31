@@ -10,3 +10,12 @@
 
 /media/*
   Cache-Control: public, max-age=86400
+
+# Versões em texto para leitores automáticos: podem ler, mas a página que aparece na busca é a normal.
+/artigos/*.md
+  Content-Type: text/markdown; charset=utf-8
+  X-Robots-Tag: noindex
+
+/llms*.txt
+  Content-Type: text/plain; charset=utf-8
+  X-Robots-Tag: noindex

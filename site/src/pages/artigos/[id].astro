@@ -4,22 +4,56 @@ import { getCollection, render } from "astro:content";
 import Base from "../../layouts/Base.astro";
 import Capa from "../../components/Capa.astro";
 import CardArtigo from "../../components/CardArtigo.astro";
+import { iso, minutos, palavras, quando } from "../../data/artigo";
+import { GITHUB } from "../../config";
 export async function getStaticPaths() { const l = await getCollection("artigos"); return l.map((artigo) => ({ params: { id: artigo.id }, props: { artigo, outros: l.filter((x) => x.id !== artigo.id).slice(0, 3) } })); }
-const { artigo, outros } = Astro.props; const { Content } = await render(artigo); const d = artigo.data;
-const abs = (p: string) => new URL(p, Astro.site).href; const url = abs(`/artigos/${artigo.id}`); const iso = (x: Date) => x.toISOString().slice(0, 10);
-const quando = (x: Date) => x.toLocaleDateString("pt-BR", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+const { artigo, outros } = Astro.props; const { Content, headings } = await render(artigo); const d = artigo.data; const min = minutos(artigo);
+const abs = (p: string) => new URL(p, Astro.site).href; const url = abs(`/artigos/${artigo.id}`); const org = { "@id": abs("/#org") };
+const indice = [...headings.filter((h) => h.depth === 2).map((h) => [h.slug, h.text]), ["perguntas", "Perguntas frequentes"]] as [string, string][];
 const schemas = [
-  { "@type": "BlogPosting", "@id": `${url}#artigo`, headline: d.titulo, description: d.resumo, image: abs(`/og/${d.capa}.png`), datePublished: iso(d.data), dateModified: iso(d.atualizado ?? d.data), inLanguage: "pt-BR", mainEntityOfPage: url, author: { "@id": abs("/#org") }, publisher: { "@id": abs("/#org") }, ...(d.fontes.length ? { citation: d.fontes.map((f) => f.url) } : {}) },
-  { "@type": "BreadcrumbList", itemListElement: [["Início", abs("/")], ["Artigos", abs("/artigos")], [d.titulo, url]].map(([name, item], i) => ({ "@type": "ListItem", position: i + 1, name, item })) },
+  {
+    "@type": "BlogPosting", "@id": `${url}#artigo`, headline: d.titulo, description: d.resumo, abstract: d.destaque, url, mainEntityOfPage: { "@id": `${url}#pagina` }, isPartOf: { "@id": abs("/artigos#blog") },
+    image: { "@type": "ImageObject", url: abs(`/og/${d.capa}.png`), width: 1200, height: 630 }, datePublished: iso(d.data), dateModified: iso(d.atualizado), inLanguage: "pt-BR", isAccessibleForFree: true,
+    author: { "@type": "Organization", "@id": abs("/#org"), name: "Equipe PITDASH", url: abs("/sobre") }, publisher: org, articleSection: d.secao, keywords: d.palavras.join(", "), wordCount: palavras(artigo), timeRequired: `PT${min}M`,
+    audience: { "@type": "Audience", audienceType: d.para }, about: d.sobre.map((s) => ({ "@type": "Thing", name: s.nome, sameAs: s.url })), mentions: { "@id": abs("/#app") },
+    citation: d.fontes.map((f) => ({ "@type": "CreativeWork", name: f.nome, url: f.url })), hasPart: { "@id": `${url}#perguntas` }, encoding: { "@type": "MediaObject", encodingFormat: "text/markdown", contentUrl: `${url}.md` },
+    speakable: { "@type": "SpeakableSpecification", cssSelector: [".resumo .direto", ".resumo .pontos"] },
+  },
+  { "@type": "FAQPage", "@id": `${url}#perguntas`, inLanguage: "pt-BR", mainEntity: d.perguntas.map((q) => ({ "@type": "Question", name: q.p, acceptedAnswer: { "@type": "Answer", text: q.r } })) },
+  ...(d.passos ? [{ "@type": "HowTo", "@id": `${url}#passos`, name: d.passos.nome, inLanguage: "pt-BR", tool: ["Celular ou tablet com Android 7 ou mais novo"], step: d.passos.itens.map((s, i) => ({ "@type": "HowToStep", position: i + 1, name: s.nome, text: s.texto })) }] : []),
 ];
 ---
-<Base titulo={`${d.titulo} | PITDASH`} resumo={d.resumo} imagem={`/og/${d.capa}.png`} tipo="article" schemas={schemas}>
+<Base titulo={`${d.seo} | PITDASH`} resumo={d.resumo} imagem={`/og/${d.capa}.png`} tipo="article" schemas={schemas} migalhas={[["Artigos", "/artigos"], [d.titulo, `/artigos/${artigo.id}`]]} datas={[iso(d.data), iso(d.atualizado)]} secao={d.secao} texto={`/artigos/${artigo.id}.md`} principal={`${url}#artigo`}>
   <article class="leitura"><div class="wrap">
     <nav class="migalha" aria-label="Você está em"><a href="/">Início</a> / <a href="/artigos">Artigos</a></nav>
-    <h1>{d.titulo}</h1><p class="lead">{d.resumo}</p><time datetime={iso(d.data)}>{quando(d.data)}{d.atualizado && `, atualizado em ${quando(d.atualizado)}`}</time>
+    <h1>{d.titulo}</h1><p class="lead">{d.resumo}</p>
+    <p class="autoria">Por <a href="/sobre" rel="author">Equipe PITDASH</a></p>
     <div class="banner"><Capa tipo={d.capa} /></div>
-    <div class="prosa"><Content /></div>
-    {d.fontes.length > 0 && <aside class="fontes">Fontes<ul>{d.fontes.map((f) => <li><a href={f.url} rel="noopener">{f.nome}</a></li>)}</ul></aside>}
+    <section class="resumo" aria-labelledby="em-resumo">
+      <h2 id="em-resumo">Resumo do artigo</h2>
+      <p class="direto">{d.destaque}</p>
+      <ul class="pontos">{d.pontos.map((p) => <li>{p}</li>)}</ul>
+      <dl>
+        <div><dt>Tempo de leitura</dt><dd>{min} minutos</dd></div>
+        <div><dt>Última atualização</dt><dd><time datetime={iso(d.atualizado)}>{quando(d.atualizado)}</time></dd></div>
+        <div><dt>Publicado em</dt><dd><time datetime={iso(d.data)}>{quando(d.data)}</time></dd></div>
+        <div><dt>Assunto</dt><dd>{d.secao}</dd></div>
+        <div><dt>Fontes</dt><dd><a href="#fontes">{d.fontes.length} consultadas</a></dd></div>
+        <div class="toda"><dt>Para quem é</dt><dd>{d.para}</dd></div>
+      </dl>
+      <p class="ia">Usa um assistente de IA? Este artigo também está <a href={`/artigos/${artigo.id}.md`}>em texto simples</a>.</p>
+    </section>
+    <div class="corpo">
+      <nav class="indice" aria-labelledby="neste"><h2 id="neste">Neste artigo</h2><ol>{indice.map(([s, t]) => <li><a href={`#${s}`}>{t}</a></li>)}</ol></nav>
+      <div>
+        <div class="prosa"><Content />
+          <h2 id="perguntas">Perguntas frequentes</h2>
+          {d.perguntas.map((q) => <><h3>{q.p}</h3><p>{q.r}</p></>)}
+        </div>
+        <aside class="fontes" id="fontes"><h2>Fontes</h2><ul>{d.fontes.map((f) => <li><a href={f.url} rel="noopener">{f.nome}</a></li>)}</ul>
+          <p>Escrito pela <a href="/sobre">Equipe PITDASH</a>. Veja <a href="/sobre#artigos">como fazemos os artigos</a>. Achou um erro? <a href={`${GITHUB}/issues`} rel="noopener">Avise a gente</a>.</p></aside>
+      </div>
+    </div>
   </div></article>
   <section class="outros"><div class="wrap"><h2>Leia também</h2><div class="lista">{outros.map((a) => <CardArtigo artigo={a} />)}</div></div></section>
 </Base>
