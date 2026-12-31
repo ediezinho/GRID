@@ -4,6 +4,8 @@ import android.app.Application
 import android.content.Context
 import android.os.Process
 import android.util.Log
+import app.grid.account.Accounts
+import app.grid.account.Wire
 import app.grid.alert.Alerts
 import app.grid.camera.CameraHub
 import app.grid.data.Store
@@ -18,7 +20,7 @@ import java.util.Date
 import kotlin.system.exitProcess
 
 /** Tudo que vive enquanto o processo viver. */
-class Graph(val app: Context, tiles: TileStore? = null) {
+class Graph(val app: Context, tiles: TileStore? = null, wire: Wire = Wire()) {
     private val guard = CoroutineExceptionHandler { _, e -> Log.e("PITDASH", "tarefa falhou", e); CrashLog.write(app, e, fatal = false) }
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + guard)
     val store = Store(app, scope)
@@ -27,6 +29,7 @@ class Graph(val app: Context, tiles: TileStore? = null) {
     /** Há uma sessão do Android Auto aberta. */
     @Volatile var inCar = false
     val alerts = Alerts(app, store, scope) { onScreen }
+    val account = Accounts(app, store, scope, wire)
     val drive = Drive(app, store, scope, alerts)
     val tiles = tiles ?: TileStore(File(app.filesDir, "tiles"))
     val camera = CameraHub(app, store, scope)

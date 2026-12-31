@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import app.grid.core.model.CardSpec
+import app.grid.core.model.car
 import app.grid.core.obd.SensorDef
 import app.grid.core.obd.S
 import app.grid.core.obd.Source
@@ -52,7 +53,7 @@ fun rememberLive(def: SensorDef, card: CardSpec): Live {
         val limit = max(3500L, def.intervalMs * 4)
         while (true) { stale.value = st.value?.let { g.drive.now() - it.t > limit } ?: true; delay(500) }
     }
-    val st0 = g.store.state.collectAsState().value.profile.car.redline
+    val st0 = g.store.state.collectAsState().value.car.info.redline
     return remember(def, card.min, card.max, card.warn, st0) {
         val min = card.min ?: def.min
         val max = (card.max ?: if (def.id == S.RPM) ceil((st0 + 700) / 1000.0) * 1000 else def.max).coerceAtLeast(min + 0.001)

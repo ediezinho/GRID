@@ -30,6 +30,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.lifecycleScope
+import app.grid.account.Accounts
 import app.grid.core.geo.Geo
 import app.grid.core.model.AlertKind
 import app.grid.core.model.ThemeMode
@@ -61,21 +62,23 @@ class MainActivity : ComponentActivity() {
             if (auto && trip && !g.drive.demo) { g.camera.startRecording(cam) } else if (auto && !trip && g.camera.recording.value) g.camera.stopRecording()
         } }
         lifecycleScope.launch { Updater.state.collect { u -> if (u is UpdateState.Available) g.alerts.post(AlertKind.APP, "Versão ${u.info.version} do PITDASH", "Toque para baixar em Ajustes", "update:${u.info.version}") } }
-        val need = buildList {
-            add(Manifest.permission.ACCESS_FINE_LOCATION); add(Manifest.permission.ACCESS_COARSE_LOCATION)
-            if (Build.VERSION.SDK_INT >= 31) { add(Manifest.permission.BLUETOOTH_CONNECT); add(Manifest.permission.BLUETOOTH_SCAN) }
-            if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
-        }.filter { ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED }
-        if (need.isNotEmpty() && savedInstanceState == null) ask.launch(need.toTypedArray())
-        if (savedInstanceState == null) { Updater.check(this, g.scope, silent = true); g.scope.launch { g.tiles.trim() }; receive(intent) }
+        // Na primeira vez a própria apresentação explica e pede, para a pergunta não cair em cima dela.
+        if (g.store.state.value.onboarded && savedInstanceState == null) missing().let { if (it.isNotEmpty()) ask.launch(it.toTypedArray()) }
+        if (savedInstanceState == null) { Updater.check(this, g.scope, silent = true); g.scope.launch { g.tiles.trim() }; receive(intent); g.account.refreshFriends() }
     }
 
+    private fun missing() = buildList {
+        add(Manifest.permission.ACCESS_FINE_LOCATION); add(Manifest.permission.ACCESS_COARSE_LOCATION)
+        if (Build.VERSION.SDK_INT >= 31) { add(Manifest.permission.BLUETOOTH_CONNECT); add(Manifest.permission.BLUETOOTH_SCAN) }
+        if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
+    }.filter { ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED }
+
     // Com o PITDASH na frente ele lê direto, sem serviço e sem notificação. O serviço só assume quando outro app entra na frente.
-    override fun onStart() { super.onStart(); GridApp.graph.run { onScreen = true; drive.start() } }
+    override fun onStart() { super.onStart(); GridApp.graph.run { onScreen = true; drive.start(); account.syncSoon() } }
     override fun onPause() { if (!isChangingConfigurations) DriveService.keepAlive(this); super.onPause() }
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); receive(intent) }
     override fun onStop() {
-        val g = GridApp.graph; g.store.flush()
+        val g = GridApp.graph; g.store.flush(); if (!isChangingConfigurations) g.account.syncSoon()
         if (!isChangingConfigurations) { g.onScreen = false; if (g.inCar || DriveService.busy(g) || DriveService.arriving(g)) DriveService.keepAlive(this) else g.drive.stop() }
         super.onStop()
     }
@@ -97,7 +100,9 @@ class MainActivity : ComponentActivity() {
 
     val imported = mutableStateOf<String?>(null)
     private val openAlerts = mutableStateOf(false)
-    private fun receive(i: Intent?) { if (i?.getStringExtra(OPEN) == ALERTS) { i.removeExtra(OPEN); openAlerts.value = true }; val u = i?.takeIf { it.action == Intent.ACTION_VIEW }?.data ?: return; lifecycleScope.launch { imported.value = importUri(this@MainActivity, GridApp.graph, u) } }
+    /** Card aberto por um link: pergunta antes de entrar na lista de amigos. */
+    private val friendLink = mutableStateOf<String?>(null)
+    private fun receive(i: Intent?) { if (i?.getStringExtra(OPEN) == ALERTS) { i.removeExtra(OPEN); openAlerts.value = true }; val u = i?.takeIf { it.action == Intent.ACTION_VIEW }?.data ?: return; Accounts.usernameIn(u)?.let { friendLink.value = it; return }; if (u.scheme != "content") return; lifecycleScope.launch { imported.value = importUri(this@MainActivity, GridApp.graph, u) } }
 
     @Composable
     private fun App(g: Graph) {
@@ -107,6 +112,7 @@ class MainActivity : ComponentActivity() {
         LaunchedEffect(dark) { window.setBackgroundDrawable(gridColors(androidx.compose.ui.graphics.Color.White, dark).bg.toArgb().toDrawable()); WindowCompat.getInsetsController(window, window.decorView).apply { isAppearanceLightStatusBars = !dark; isAppearanceLightNavigationBars = !dark } }
         GridTheme(g, s.accent, dark) {
             Root(g, openAlerts.value) { openAlerts.value = false }
+            if (s.onboarded) friendLink.value?.let { n -> FriendLinkSheet(n) { friendLink.value = null } }
             imported.value?.let { m -> Sheet("Importado", { imported.value = null }) { androidx.compose.material3.Text(m) } }
         }
     }
@@ -124,12 +130,13 @@ fun darkFor(g: Graph, mode: ThemeMode, system: Boolean): Boolean {
     return when (mode) { ThemeMode.DARK -> true; ThemeMode.LIGHT -> false; ThemeMode.HEADLIGHT -> system; ThemeMode.SUN -> night }
 }
 
-private sealed interface Nav { val key get() = when (this) { Home -> "home"; Menu -> "menu"; is To -> "to:$s"; is Trip -> "trip:${t.id}"; is Share -> "share"; is Course -> "course:${r.id}" }; data object Home : Nav; data object Menu : Nav; data class To(val s: Screen) : Nav; data class Trip(val t: TripMeta) : Nav; data class Share(val l: List<TripMeta>, val p: Piece) : Nav; data class Course(val r: Route) : Nav }
+private sealed interface Nav { val key get() = when (this) { Home -> "home"; Menu -> "menu"; is To -> "to:$s"; is Trip -> "trip:${t.id}"; is Share -> "share"; is Course -> "course:${r.id}"; Join -> "join" }; data object Home : Nav; data object Menu : Nav; data class To(val s: Screen) : Nav; data class Trip(val t: TripMeta) : Nav; data class Share(val l: List<TripMeta>, val p: Piece) : Nav; data class Course(val r: Route) : Nav; data object Join : Nav }
 
 @Composable
 fun Root(g: Graph, openAlerts: Boolean = false, onAlerts: () -> Unit = {}) {
     val stack = remember { mutableStateListOf<Nav>(Nav.Home) }
     val s by g.store.state.collectAsState()
+    if (!s.onboarded) { Welcome(setup = true, onDone = { link -> g.store.update { it.copy(onboarded = true) }; if (link) stack += Nav.To(Screen.LINK) }); return }
     // Lê o mesmo valor que desenha as páginas: contagem e conteúdo mudam juntos, nunca um antes do outro.
     val pager = rememberPagerState { s.pages.size }
     // Quem volta encontra a lista como deixou: busca, dia aberto e rolagem.
@@ -146,10 +153,11 @@ fun Root(g: Graph, openAlerts: Boolean = false, onAlerts: () -> Unit = {}) {
             Nav.Menu -> MenuScreen(::back) { stack += Nav.To(it) }
             is Nav.Trip -> TripScreen(n.t, { t, p -> stack += Nav.Share(listOf(t), p) }, ::back)
             is Nav.Share -> ShareScreen(n.l, n.p, ::back)
+            Nav.Join -> Welcome(Step.AUTH, setup = false, onDone = { back() }, onLeave = ::back)
             is Nav.Course -> RouteScreen(n.r, ::back) { while (stack.size > 1) stack.removeAt(stack.lastIndex) }
             is Nav.To -> when (n.s) {
                 Screen.ROUTES -> RoutesScreen(::back) { stack += Nav.Course(it) }; Screen.TRIPS -> TripsScreen(::back, { stack += Nav.Share(it, Piece.MAP) }) { stack += Nav.Trip(it) }
-                Screen.FUEL -> FuelScreen(::back); Screen.DIAG -> DiagScreen(::back); Screen.SENSORS -> SensorsScreen(::back); Screen.PILOT -> PilotScreen(::back)
+                Screen.FUEL -> FuelScreen(::back); Screen.DIAG -> DiagScreen(::back); Screen.SENSORS -> SensorsScreen(::back); Screen.PILOT -> PilotScreen(::back) { stack += Nav.Join }
                 Screen.PRESETS -> PresetsScreen(::back); Screen.LINK -> LinkScreen(::back); Screen.SETTINGS -> SettingsScreen(::back)
                 Screen.ALERTS -> AlertsScreen(::back) { stack += Nav.To(it) }
             }

@@ -5,12 +5,14 @@
   "compatibility_date": "2026-12-01",
   "workers_dev": true,
   "preview_urls": false,
-  // O site pronto (npm run build em ../site). Arquivo pedido sai direto daqui, sem gastar a cota do servidor; só /v1 passa pelo código.
+  // O site pronto (npm run build em ../site). Arquivo pedido sai direto daqui, sem gastar a cota do servidor; só /v1 e /p passam pelo código.
   "assets": {
     "directory": "../site/dist",
     "binding": "SITE",
     "html_handling": "drop-trailing-slash",
     "not_found_handling": "404-page",
-    "run_worker_first": ["/v1/*"]
-  }
+    "run_worker_first": ["/v1/*", "/p/*"]
+  },
+  // O número do banco entra na publicação (server.yml), que também o cria na primeira vez.
+  "d1_databases": [{ "binding": "DB", "database_name": "pitdash", "database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "migrations" }]
 }

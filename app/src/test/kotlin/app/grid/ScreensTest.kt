@@ -65,7 +65,8 @@ class ScreensTest {
         for (i in 0..200) g.drive.telemetry.publish(S.KML, 11.0 + 5 * Math.sin(i / 14.0) + 2 * Math.sin(i / 5.0), t - 60000 + i * 300L)
         g.drive.engine.setState(ObdState.Online("Leitor OBD2 v1.5", "ISO 9141-2", (0..0x20).toSet()))
         g.drive._accel.value = listOf(Triple("0-100", 11.24, true), Triple("0-60", 5.1, false), Triple("60-100", 6.9, true)).associate { (k, s, r) -> k to AccelMark(AccelResult(k, s, 0), r, if (r) null else 0.2) }
-        g.store.update { it.copy(theme = ThemeMode.DARK, profile = it.profile.copy(name = "Piloto", topSpeed = 172.0, totalKm = 1240.0, best = mapOf("0-100" to AccelResult("0-100", 11.24, 1767100000000), "402m" to AccelResult("402m", 18.1, 1767100000000)))) }
+        val marks = mapOf("0-100" to AccelResult("0-100", 11.24, 1767100000000), "402m" to AccelResult("402m", 18.1, 1767100000000))
+        g.store.update { it.copy(onboarded = true, theme = ThemeMode.DARK, profile = it.profile.copy(name = "Piloto", topSpeed = 172.0, totalKm = 1240.0, best = marks)).let { s -> Garage.edit(s, s.car.id) { c -> c.copy(topSpeed = 172.0, km = 1240.0, best = marks) } } }
     }
 
     private fun shot(name: String, dark: Boolean = true, accent: Long = 0xFF00D5C0, content: @Composable () -> Unit) {
@@ -117,7 +118,7 @@ class ScreensTest {
     @Test fun piloto() = shot("14_piloto") { PilotScreen({}) }
     @Test fun diagnostico() = shot("15_diag") { DiagScreen({}) }
     @Test fun sensores() = shot("16_sensores") { SensorsScreen({}) }
-    @Test fun combustivel() { g.store.update { it.copy(fuel = listOf(FuelEntry("a", 1766000000000, 120400.0, 41.2, 6.19, station = "Shell"), FuelEntry("b", 1766900000000, 120861.0, 40.1, 6.24))) }; shot("17_combustivel") { FuelScreen({}) } }
+    @Test fun combustivel() { val p1 = g.store.state.value.car.id; g.store.update { it.copy(fuel = listOf(FuelEntry("a", 1766000000000, 120400.0, 41.2, 6.19, station = "Shell", carId = p1), FuelEntry("b", 1766900000000, 120861.0, 40.1, 6.24, carId = p1))) }; shot("17_combustivel") { FuelScreen({}) } }
     @Test fun conexao() = shot("18_conexao") { LinkScreen({}) }
     @Test fun presets() = shot("19_presets") { PresetsScreen({}) }
 
@@ -136,7 +137,7 @@ class ScreensTest {
 
     private fun trips(): List<TripMeta> {
         val now = System.currentTimeMillis(); val h = 3_600_000L; val a = AccelResult("0-100", 11.24, 0)
-        val l = listOf(trip().copy(id = "1766900000000", startedAt = now - 30 * h, endedAt = now - 30 * h + 1_500_000, name = "Interlagos com a galera", favorite = true, km = 24.3, liters = 2.4),
+        val l = listOf(trip().copy(id = "1766900000000", startedAt = now - 30 * h, endedAt = now - 30 * h + 1_500_000, name = "Interlagos com a galera", favorite = true, km = 24.3, liters = 2.4, cost = 14.88),
             TripMeta("t2", now - 27 * h, now - 27 * h + 900_000, 8.2, 0.9, 5.6, 88.0, 33.0), TripMeta("t3", now - 25 * h, now - 25 * h + 2_400_000, 31.0, 2.6, 16.1, 121.0, 47.0, listOf(a), name = "Volta pra casa"),
             TripMeta("t4", now - 200 * h, now - 199 * h, 74.0, 6.1, 37.8, 132.0, 71.0), TripMeta("t5", now - 500 * h, now - 499 * h, 12.0, 1.3, 8.1, 92.0, 28.0, demo = true))
         g.store.trips.value = l; return l
@@ -306,7 +307,7 @@ class ScreensTest {
     @Test @Config(qualifiers = "w411dp-h891dp-port-xhdpi") fun pilotoCelular() { friends(); shot("29_piloto_celular", accent = 0xFFFFD600) { PilotScreen({}) } }
     @Test @Config(qualifiers = "w411dp-h891dp-port-xhdpi") fun trocaDeMarcha() = shot("30_marcha") { ShiftSheet() }
     @Test @Config(qualifiers = "w411dp-h891dp-port-xhdpi") fun trocaDeMarchaClara() = shot("31_marcha_clara", dark = false) { ShiftSheet() }
-    @Test @Config(qualifiers = "w411dp-h891dp-port-xhdpi") fun carroSheet() = shot("32_carro") { CarSheet {} }
+    @Test @Config(qualifiers = "w411dp-h891dp-port-xhdpi") fun carroSheet() = shot("32_carro") { CarSheet(g.store.state.value.car) {} }
 
     @Composable private fun ShiftSheet() = androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.fillMaxSize().background(LocalColors.current.bg).padding(12.dp), androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp)) {
         Logo(64.dp); Logo(20.dp)
@@ -349,6 +350,42 @@ class ScreensTest {
         // O gravador acorda a cada 500 ms reais, que aqui valem uns 6 s de volta.
         val p = g.store.tripPoints(t.id); check(p.size >= 15 && p.count { it.lat != null && it.rpm != null } > p.size / 2) { "${p.size} pontos" }
         check(g.store.state.value.profile.topSpeed == 0.0 && g.store.runs.value.isEmpty()) { "a demonstração mexeu nos recordes" }
+    }
+
+    // ---- garagem ----
+    private val mobi = CarProfile("Fiat", "Mobi Like", 2024, 74); private val gol = CarProfile("Volkswagen", "Gol GTI", 1994, 141)
+    private fun garage() = g.store.update { s -> Garage.add(Garage.add(s, GarageCar("p2", gol, topSpeed = 191.0, best = mapOf("0-100" to AccelResult("0-100", 8.9, 1767100000000)), km = 320.0)), GarageCar("al", mobi, CarUse.RENTAL, "Localiza", km = 84.0)) }
+    @Test @Config(qualifiers = "w411dp-h1500dp-port-xhdpi") fun garagem() { garage(); friends(); g.store.update { it.copy(driving = "al") }; shot("60_garagem") { PilotScreen({}) } }
+    @Test @Config(qualifiers = "w411dp-h891dp-port-xhdpi") fun outroCarro() { garage(); shot("61_outro_carro", dark = false, accent = 0xFFE10600) { OtherCarSheet {} } }
+    @Test @Config(qualifiers = "w411dp-h891dp-port-xhdpi") fun perfil() { kotlinx.coroutines.runBlocking { g.account.setPhoto(Bitmap.createBitmap(fakePhoto(), 0, 100, 900, 900)) }; shot("62_perfil") { ProfileSheet {} } }
+    @Test @Config(qualifiers = "w411dp-h891dp-port-xhdpi") fun enviarCard() { garage(); shot("63_enviar_card") { ShareCardSheet({}) {} } }
+    @Test @Config(qualifiers = "w411dp-h891dp-port-xhdpi") fun cortarFoto() = shot("64_cortar") { CropSheet(fakePhoto(), {}) {} }
+    /** As telas que aparecem dentro do celular da apresentação: site/scripts/intro.sh transforma em app/src/main/res/drawable-nodpi. */
+    @Test @Config(qualifiers = "w411dp-h891dp-port-xhdpi") fun introPainel() = shot("intro_painel") { Dash(0) }
+    @Test @Config(qualifiers = "w411dp-h891dp-port-xhdpi") fun introTrajeto() { trips(); val m = g.store.trips.value.first { it.favorite }; shot("intro_trajeto") { TripScreen(m) {} } }
+    @Test @Config(qualifiers = "w411dp-h891dp-port-xhdpi") fun introCorrida() { g.store.saveRun(run("1", "Piloto", 141230)); g.drive.arm(route); g.drive.race.value = app.grid.core.race.RaceStatus(app.grid.core.race.RacePhase.RUNNING, 62340, -840, 0.46f, ghost = GeoPoint(-23.7020, -46.6983)); shot("intro_corrida") { Dash(2) } }
+    @Test @Config(qualifiers = "w411dp-h891dp-port-xhdpi") fun introCard() { garage(); friends(); g.store.update { it.copy(profile = it.profile.copy(name = "Bia Reis", username = "bia.reis", cars = it.profile.cars.filter { c -> c.mine })) }; shot("intro_card") { PilotScreen({}) } }
+
+    @Test fun imagemDoCard() {
+        val p = g.store.state.value.profile; val a = CardArt(rule.activity); val long = p.copy(name = "Maximiliano Albuquerque Neto", totalKm = 184220.0); val c = p.main
+        for ((n, b) in listOf("sem_foto" to a.draw(p.copy(name = "Eduardo Cardoso"), c, 8, 0xFF00D5C0.toInt(), null), "com_foto" to a.draw(long, c, 61, 0xFFE10600.toInt(), fakePhoto()), "vazio" to a.draw(DriverProfile("x"), GarageCar("x"), 1, 0xFFFFD600.toInt(), null))) {
+            val j = CardArt.jpeg(b, 250_000); check(b.width == 1000 && j.size in 10_000..290_000) { "$n: ${j.size}" }
+            System.getProperty("grid.shots")?.let { d -> File(d).mkdirs(); File(d, "65_card_$n.jpg").writeBytes(j) }
+        }
+    }
+
+    /** O trajeto fecha no carro antigo, o próximo começa no novo e as marcas não se misturam. */
+    @Test fun trocarDeCarroNoMeioDoCaminho() {
+        garage(); val d = g.drive; val main = g.store.state.value.profile.main.id
+        g.store.recordTop(180.0); check(g.store.state.value.car.topSpeed == 180.0 && g.store.state.value.profile.topSpeed == 180.0)
+        d.useCar("al"); check(g.store.state.value.car.info == mobi && g.store.state.value.profile.car.model == "Civic") { "${g.store.state.value.car}" }
+        check(g.store.recordAccel(AccelResult("0-100", 14.8, 5))) { "é a primeira marca neste carro" }
+        g.store.recordTop(120.0); g.store.drove("al", 3.0, 0.3)
+        val s = g.store.state.value; val p1 = s.profile.main; val al = s.profile.cars.first { it.id == "al" }
+        check(p1.id == main && p1.best["0-100"]!!.seconds == 11.24 && p1.topSpeed == 180.0 && p1.km == 1240.0) { "$p1" }
+        check(al.best["0-100"]!!.seconds == 14.8 && al.topSpeed == 120.0 && al.km == 87.0 && s.profile.totalKm == 1243.0 && s.profile.best["0-100"]!!.seconds == 11.24) { "$al" }
+        val sent = g.store.exportProfile(); check("Mobi" !in sent && "Localiza" !in sent && "Gol GTI" in sent) { "carro alugado não vai para os amigos" }
+        d.useCar(main); check(g.store.state.value.driving == null)
     }
 
     @Test fun estadoSobreviveAoDisco() {

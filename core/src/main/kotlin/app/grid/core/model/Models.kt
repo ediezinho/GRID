@@ -26,7 +26,9 @@ data class CarProfile(
 @Serializable
 data class DriverProfile(
     val id: String, val name: String = "", val car: CarProfile = CarProfile(),
+    /** Somando todos os carros. As marcas de cada carro ficam em [cars]. */
     val topSpeed: Double = 0.0, val best: Map<String, AccelResult> = emptyMap(), val totalKm: Double = 0.0,
+    val username: String = "", val cars: List<GarageCar> = emptyList(),
 )
 
 @Serializable enum class ThemeMode(val label: String) { DARK("Escuro"), LIGHT("Claro"), HEADLIGHT("Farol / sistema"), SUN("Pôr do sol") }
@@ -73,10 +75,10 @@ data class CardSpec(
 @Serializable
 data class FuelEntry(
     val id: String, val at: Long, val odometer: Double, val liters: Double, val pricePerL: Double,
-    val full: Boolean = true, val station: String = "", val estimatedLiters: Double? = null,
+    val full: Boolean = true, val station: String = "", val estimatedLiters: Double? = null, val carId: String = "",
 ) { val total get() = liters * pricePerL }
 
-@Serializable data class Friend(val profile: DriverProfile, val addedAt: Long)
+@Serializable data class Friend(val profile: DriverProfile, val addedAt: Long, val photo: String? = null)
 
 @Serializable
 data class AppState(
@@ -92,6 +94,10 @@ data class AppState(
     val share: ShareLook = ShareLook(),
     /** Até qual leva de presets de fábrica este aparelho já recebeu. */
     val presetsRev: Int = 0,
+    /** Carro em uso quando não é o P1. */
+    val driving: String? = null,
+    /** Carros apagados aqui: sem isso eles voltariam da conta. */
+    val removedCars: Set<String> = emptySet(),
 )
 
 @Serializable enum class ShareFormat(val label: String, val w: Int, val h: Int) { STORY("Story 9:16", 1080, 1920), POST("Post 4:5", 1080, 1350), SQUARE("Quadrado", 1080, 1080) }
@@ -151,7 +157,7 @@ data class ShareFile(val version: Int = 1, val from: DriverProfile, val route: R
 data class TripMeta(
     val id: String, val startedAt: Long, val endedAt: Long, val km: Double, val liters: Double, val cost: Double,
     val topSpeed: Double, val avgSpeed: Double, val accel: List<AccelResult> = emptyList(), val demo: Boolean = false,
-    val name: String = "", val favorite: Boolean = false,
+    val name: String = "", val favorite: Boolean = false, val car: String = "", val carId: String = "",
 )
 
 /** Uma amostra do trajeto, gravada em texto linha a linha: se o app ou a multimídia desligar, nada se perde. */

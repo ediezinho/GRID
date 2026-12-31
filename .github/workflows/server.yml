@@ -27,6 +27,8 @@ jobs:
       - run: npm ci && npm run build
         working-directory: site
       - run: npm run check
+      # Contas, códigos, limites e cards, com banco local e serviços de fora simulados.
+      - run: npm test
       - name: Ver se a conta da Cloudflare está nos segredos
         id: conta
         env:
@@ -35,12 +37,20 @@ jobs:
         run: |
           if [ -n "$TOKEN" ] && [ -n "$CONTA" ]; then echo "tem=sim" >> "$GITHUB_OUTPUT"
           else echo "::warning::Faltam os segredos CLOUDFLARE_API_TOKEN e CLOUDFLARE_ACCOUNT_ID. Nada foi publicado."; fi
-      - name: Conferir o acesso ao banco de dados
+      - name: Preparar o banco de dados
         if: steps.conta.outputs.tem == 'sim'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: npx wrangler d1 list > /dev/null || { echo "::error::O token não abre o D1. Confira a permissão D1 e o ID da conta."; exit 1; }
+        run: |
+          acha() { npx wrangler d1 list --json | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>console.log(JSON.parse(s.slice(s.indexOf("["))).find(b=>b.name==="pitdash")?.uuid??""))'; }
+          npx wrangler d1 list > /dev/null || { echo "::error::O token não abre o D1. Confira a permissão D1 e o ID da conta."; exit 1; }
+          id=$(acha)
+          # Na primeira vez. O endereço do banco só é procurado de novo se a criação deu certo.
+          if [ -z "$id" ]; then npx wrangler d1 create pitdash --location enam < /dev/null; id=$(acha); fi
+          echo "$id" | grep -qE '^[0-9a-f-]{36}$' || { echo "::error::O banco pitdash não apareceu na conta"; exit 1; }
+          sed -i "s/00000000-0000-0000-0000-000000000000/$id/" wrangler.jsonc
+          npx wrangler d1 migrations apply DB --remote
       - name: Montar o site
         if: steps.conta.outputs.tem == 'sim'
         working-directory: site
@@ -63,6 +73,24 @@ jobs:
           curl -fsS "$casa/" | grep -q "<link rel=\"canonical\" href=\"$casa/\"" || { echo "::error::$casa não abre a página inicial nova"; exit 1; }
           curl -fsS "$casa/sitemap.xml" | grep -q "$casa/" || { echo "::error::Mapa do site com o endereço errado"; exit 1; }
           echo "Site e servidor no ar: $casa" >> "$GITHUB_STEP_SUMMARY"
+      # Só vão os que existem: sem a chave de um jeito de entrar, o app nem mostra o botão.
+      - name: Enviar as chaves de login
+        if: steps.conta.outputs.tem == 'sim'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          TWILIO_SID: ${{ secrets.TWILIO_SID }}
+          TWILIO_TOKEN: ${{ secrets.TWILIO_TOKEN }}
+          TWILIO_VERIFY: ${{ secrets.TWILIO_VERIFY }}
+        run: |
+          node -e 'const o={};for(const k of ["GOOGLE_CLIENT_ID","RESEND_API_KEY","TWILIO_SID","TWILIO_TOKEN","TWILIO_VERIFY"])if(process.env[k]?.trim())o[k]=process.env[k].trim();process.stdout.write(JSON.stringify(o))' > "$RUNNER_TEMP/chaves.json"
+          if [ "$(cat "$RUNNER_TEMP/chaves.json")" != "{}" ]; then npx wrangler secret bulk "$RUNNER_TEMP/chaves.json"; fi
+          rm "$RUNNER_TEMP/chaves.json"; sleep 5
+          curl -fsS --retry 5 --retry-delay 5 --retry-all-errors https://pitdash.app/v1/auth/options | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const o=JSON.parse(s);console.log(`Entrar com Google: ${o.google?"sim":"não"}, e-mail: ${o.email?"sim":"não"}, telefone: ${o.phone?"sim":"não"}`)})' | tee -a "$GITHUB_STEP_SUMMARY"
+          c=$(curl -s -o /dev/null -w '%{http_code}' https://pitdash.app/v1/p/ninguem.aqui); [ "$c" = 404 ] || { echo "::error::O banco não respondeu ($c)"; exit 1; }
+          curl -fsS https://pitdash.app/.well-known/assetlinks.json | grep -q app.grid.drive || echo "::warning::Sem assetlinks.json, o link do card abre no navegador"
       - name: Conferir se buscadores e IAs conseguem ler
         if: steps.conta.outputs.tem == 'sim'
         run: |

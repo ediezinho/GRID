@@ -67,7 +67,8 @@ class SiteMediaTest {
         })
         g.drive.engine.setState(ObdState.Online("Leitor OBD2", "ISO 9141-2", (0..0x20).toSet()))
         g.drive._accel.value = listOf(Triple("0-60", 5.1, false), Triple("0-100", 11.24, true), Triple("60-100", 6.9, true)).associate { (k, s, r) -> k to AccelMark(AccelResult(k, s, 0), r, if (r) null else 0.2) }
-        g.store.update { it.copy(theme = ThemeMode.DARK, profile = it.profile.copy(name = "Piloto", topSpeed = 172.0, totalKm = 1240.0, best = mapOf("0-100" to AccelResult("0-100", 11.24, 1767100000000), "402m" to AccelResult("402m", 18.1, 1767100000000)))) }
+        val marks = mapOf("0-100" to AccelResult("0-100", 11.24, 1767100000000), "402m" to AccelResult("402m", 18.1, 1767100000000))
+        g.store.update { it.copy(onboarded = true, theme = ThemeMode.DARK, profile = it.profile.copy(name = "Piloto", topSpeed = 172.0, totalKm = 1240.0, best = marks)).let { s -> Garage.edit(s, s.car.id) { c -> c.copy(topSpeed = 172.0, km = 1240.0, best = marks) } } }
     }
 
     /** Um passo do carro, com tudo que o painel leria dele. O relógio do Android anda junto. */

@@ -268,7 +268,7 @@ fun RoutesScreen(onBack: () -> Unit, open: (Route) -> Unit) {
 }
 
 @Composable
-private fun ImportButton(onMsg: (String) -> Unit) {
+internal fun ImportButton(onMsg: (String) -> Unit) {
     val g = LocalGraph.current; val ctx = LocalContext.current; val scope = rememberCoroutineScope()
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let { scope.launch { onMsg(importUri(ctx, g, it)) } } }
     Tap(Ico.IMPORT, "Importar arquivo do PITDASH", { runCatching { pick.launch(arrayOf("*/*")) }.onFailure { onMsg("Este aparelho não tem seletor de arquivos. Abra o arquivo pelo gerenciador de arquivos") } })
@@ -311,18 +311,20 @@ fun RouteScreen(route: Route, onBack: () -> Unit, onRace: () -> Unit) {
 @Composable
 fun FuelScreen(onBack: () -> Unit) {
     val g = LocalGraph.current; val c = LocalColors.current; val s by g.store.state.collectAsState(); var add by remember { mutableStateOf(false) }; var note by remember { mutableStateOf<String?>(null) }
-    if (add) FuelSheet({ add = false }) { note = it }
+    val cars = s.profile.garage; var pick by remember { mutableStateOf(s.car.id) }; val car = cars.firstOrNull { it.id == pick } ?: s.car; val log = remember(s.fuel, car.id) { s.fuel.filter { it.carId == car.id } }
+    if (add) FuelSheet(car, log, { add = false }) { note = it }
     Frame("Combustível", onBack, { Tap(Ico.PLUS, "Novo abastecimento", { add = true }) }) { Scroll {
-        val st = remember(s.fuel) { FuelLog.stats(s.fuel, System.currentTimeMillis()) }
+        if (cars.size > 1) Choice(cars, car, { "${Garage.tag(cars, it)} · ${it.info.model}" }, { pick = it.id; note = null })
+        val st = remember(log) { FuelLog.stats(log, System.currentTimeMillis()) }
         Panel {
             Row { Stat("Média real", st.avgKml?.let { num(it, 1) } ?: "--", Modifier.weight(1f), "km/L"); Stat("Último tanque", st.lastKml?.let { num(it, 1) } ?: "--", Modifier.weight(1f), "km/L") }
             Spacer(Modifier.height(12.dp)); Row { Stat("Custo por km", st.costPerKm?.let(::money) ?: "--", Modifier.weight(1f)); Stat("Últimos 30 dias", money(st.spent30d), Modifier.weight(1f)) }
-            Spacer(Modifier.height(12.dp)); Row { Stat("Preço médio pago", st.avgPrice?.let(::money) ?: "--", Modifier.weight(1f), "/L"); Stat("Desde o último tanque", num(s.litersSinceFill, 1), Modifier.weight(1f), "L") }
+            Spacer(Modifier.height(12.dp)); Row { Stat("Preço médio pago", st.avgPrice?.let(::money) ?: "--", Modifier.weight(1f), "/L"); Stat("Desde o último tanque", num(car.litersSinceFill, 1), Modifier.weight(1f), "L") }
         }
         note?.let { Text(it, color = c.accentText) }
         Panel { NumBox("Preço da gasolina hoje (R$/L)", s.fuelPrice, 2) { v -> if (v in 0.5..50.0) g.store.update { it.copy(fuelPrice = v) } }; Dim("Usado para calcular o custo dos trajetos. Muda sozinho a cada abastecimento.", Modifier.padding(top = 6.dp)) }
-        if (s.fuel.isEmpty()) Empty(Ico.FUEL, "Nenhum abastecimento", "Com dois tanques cheios o PITDASH mostra o consumo real e corrige o cálculo da ECU") { Action("Registrar abastecimento", { add = true }, icon = Ico.PLUS) }
-        s.fuel.sortedByDescending { it.at }.forEach { e -> Panel { Row(verticalAlignment = Alignment.CenterVertically) {
+        if (log.isEmpty()) Empty(Ico.FUEL, "Nenhum abastecimento", "Com dois tanques cheios o PITDASH mostra o consumo real e corrige o cálculo da ECU") { Action("Registrar abastecimento", { add = true }, icon = Ico.PLUS) }
+        log.sortedByDescending { it.at }.forEach { e -> Panel { Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) { Text("${num(e.liters, 2)} L · ${money(e.total)}", fontWeight = FontWeight.Bold); Dim("${date(e.at)} · ${num(e.odometer, 0)} km · ${money(e.pricePerL)}/L${if (e.full) "" else " · parcial"}${if (e.station.isNotBlank()) " · ${e.station}" else ""}") }
             Tap(Ico.TRASH, "Apagar", { g.store.update { x -> x.copy(fuel = x.fuel.filterNot { it.id == e.id }) } }, size = 18.dp, tint = c.dim)
         } } }
@@ -330,8 +332,8 @@ fun FuelScreen(onBack: () -> Unit) {
 }
 
 @Composable
-private fun FuelSheet(onClose: () -> Unit, onNote: (String) -> Unit) {
-    val g = LocalGraph.current; val s by g.store.state.collectAsState(); val last = s.fuel.maxByOrNull { it.odometer }
+private fun FuelSheet(car: GarageCar, log: List<FuelEntry>, onClose: () -> Unit, onNote: (String) -> Unit) {
+    val g = LocalGraph.current; val s by g.store.state.collectAsState(); val last = log.maxByOrNull { it.odometer }
     var odo by remember { mutableStateOf("") }; var lit by remember { mutableStateOf("") }; var pr by remember { mutableStateOf(num(s.fuelPrice, 2)) }; var full by remember { mutableStateOf(true) }; var st by remember { mutableStateOf(last?.station ?: "") }
     val o = parseNum(odo); val l = parseNum(lit); val p = parseNum(pr); val odoBad = o != null && last != null && o <= last.odometer
     Sheet("Abastecimento", onClose) {
@@ -340,60 +342,12 @@ private fun FuelSheet(onClose: () -> Unit, onNote: (String) -> Unit) {
         if (l != null && p != null) Text("Total ${money(l * p)}", fontWeight = FontWeight.Bold)
         Field("Posto (opcional)", st, { st = it.take(40) }); Toggle("Enchi o tanque", "O consumo real só dá para medir entre dois tanques cheios", full) { full = it }
         Action("Salvar", {
-            val e = FuelEntry(newId(), System.currentTimeMillis(), o!!, l!!, p!!, full, st.trim(), s.litersSinceFill)
+            val e = FuelEntry(newId(), System.currentTimeMillis(), o!!, l!!, p!!, full, st.trim(), car.litersSinceFill, car.id)
             // Só corrige quando o app acompanhou o tanque inteiro: dois tanques cheios seguidos.
-            val fix = if (full && last?.full == true) FuelLog.correction(s.profile.car.fuelCorrection, l, s.litersSinceFill) else null
-            g.store.update { x -> x.copy(fuel = x.fuel + e, fuelPrice = p, litersSinceFill = if (full) 0.0 else x.litersSinceFill, profile = if (fix != null) x.profile.copy(car = x.profile.car.copy(fuelCorrection = fix)) else x.profile) }
-            onNote(if (fix != null) "Salvo. O cálculo de consumo foi ajustado pela bomba em ${num((fix / s.profile.car.fuelCorrection - 1) * 100, 1)}%" else "Abastecimento salvo"); onClose()
+            val fix = if (full && last?.full == true) FuelLog.correction(car.info.fuelCorrection, l, car.litersSinceFill) else null
+            g.store.update { x -> Garage.edit(x.copy(fuel = x.fuel + e, fuelPrice = p), car.id) { k -> k.copy(litersSinceFill = if (full) 0.0 else k.litersSinceFill, info = if (fix != null) k.info.copy(fuelCorrection = fix) else k.info) } }
+            onNote(if (fix != null) "Salvo. O cálculo de consumo foi ajustado pela bomba em ${num((fix / car.info.fuelCorrection - 1) * 100, 1)}%" else "Abastecimento salvo"); onClose()
         }, enabled = o != null && o > 0 && !odoBad && l != null && l in 0.5..300.0 && p != null && p in 0.5..50.0)
-    }
-}
-
-// ---------------------------------------------------------------- Piloto e amigos
-
-@Composable
-fun PilotScreen(onBack: () -> Unit) {
-    val g = LocalGraph.current; val c = LocalColors.current; val ctx = LocalContext.current; val s by g.store.state.collectAsState(); val p = s.profile
-    var edit by remember { mutableStateOf(false) }; var note by remember { mutableStateOf<String?>(null) }; var versus by remember { mutableStateOf<Friend?>(null) }
-    if (edit) CarSheet { edit = false }
-    versus?.let { f -> Sheet("Você e ${f.profile.name}", { versus = null }) { Versus(p, f.profile); Action("Remover amigo", { g.store.update { x -> x.copy(friends = x.friends.filterNot { it.profile.id == f.profile.id }) }; versus = null }, primary = false) } }
-    Frame("Piloto e amigos", onBack, { ImportButton { note = it }; Tap(Ico.SHARE, "Enviar meu cartão", { shareText(ctx, "Piloto ${p.name}", g.store.exportProfile()) }) }) { Scroll {
-        note?.let { Text(it, color = c.accentText) }
-        PlayerCard()
-        Action("Editar piloto e carro", { edit = true }, icon = Ico.CAR, primary = false)
-        if (p.best.isNotEmpty()) Panel { Heading("Melhores marcas"); AccelTimer.keys.mapNotNull { p.best[it] }.forEach { a -> Row(Modifier.fillMaxWidth().padding(vertical = 6.dp)) { Text(AccelTimer.label(a.key), Modifier.weight(1f), color = c.dim); Dim(date(a.at) + "   "); Text("${num(a.seconds, 2)} s", fontWeight = FontWeight.Bold) } } }
-        Heading("Amigos")
-        if (s.friends.isEmpty()) Dim("Troquem cartões: toque em enviar aqui em cima e mande o arquivo pelo WhatsApp. Quando seu amigo abrir no PITDASH, vocês comparam tempos, e os percursos dele viram fantasma para você.", size = 14)
-        s.friends.forEach { f -> Panel(onClick = { versus = f }) { Row(verticalAlignment = Alignment.CenterVertically) { Avatar(f.profile.name); Column(Modifier.weight(1f).padding(horizontal = 12.dp)) { Text(f.profile.name, fontWeight = FontWeight.Bold); Dim("${f.profile.car.title} · ${f.profile.car.powerCv} cv") }; Stat("0 a 100", f.profile.best["0-100"]?.let { num(it.seconds, 1) } ?: "--", unit = "s") } } }
-    } }
-}
-
-@Composable
-private fun Versus(a: DriverProfile, b: DriverProfile) {
-    val c = LocalColors.current
-    @Composable fun row(n: String, x: Double?, y: Double?, dec: Int, unit: String, low: Boolean) = Row(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
-        val win = if (x == null || y == null || x == y) 0 else if ((x < y) == low) 1 else 2
-        Text(x?.let { num(it, dec) } ?: "--", Modifier.weight(1f), fontWeight = FontWeight.Bold, color = if (win == 1) c.accentText else c.text); Dim("$n ($unit)", Modifier.weight(1.4f)); Text(y?.let { num(it, dec) } ?: "--", Modifier.weight(1f), fontWeight = FontWeight.Bold, color = if (win == 2) c.accentText else c.text, textAlign = androidx.compose.ui.text.style.TextAlign.End)
-    }
-    row("Potência", a.car.powerCv.toDouble(), b.car.powerCv.toDouble(), 0, "cv", false); row("Máxima", a.topSpeed.takeIf { it > 0 }, b.topSpeed.takeIf { it > 0 }, 0, "km/h", false)
-    AccelTimer.keys.forEach { k -> if (a.best[k] != null || b.best[k] != null) row(AccelTimer.label(k), a.best[k]?.seconds, b.best[k]?.seconds, 2, "s", true) }
-}
-
-@Composable
-fun CarSheet(onClose: () -> Unit) {
-    val g = LocalGraph.current; val p = remember { g.store.state.value.profile }; val k = p.car
-    var n by remember { mutableStateOf(p.name) }; var b by remember { mutableStateOf(k.brand) }; var m by remember { mutableStateOf(k.model) }; var y by remember { mutableStateOf("${k.year}") }; var cv by remember { mutableStateOf("${k.powerCv}") }
-    var l by remember { mutableStateOf(num(k.displacementL, 3)) }; var kg by remember { mutableStateOf("${k.massKg}") }; var tk by remember { mutableStateOf(num(k.tankL, 0)) }; var rl by remember { mutableStateOf("${k.redline}") }; var fuel by remember { mutableStateOf(k.fuel) }
-    val yy = y.toIntOrNull()?.takeIf { it in 1950..2100 }; val pc = cv.toIntOrNull()?.takeIf { it in 10..3000 }; val ll = parseNum(l)?.takeIf { it in 0.3..10.0 }; val kk = kg.toIntOrNull()?.takeIf { it in 300..8000 }; val tt = parseNum(tk)?.takeIf { it in 5.0..300.0 }; val rr = rl.toIntOrNull()?.takeIf { it in 2000..14000 }
-    Sheet("Piloto e carro", onClose) {
-        Field("Seu nome ou apelido", n, { n = it.take(30) })
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Field("Marca", b, { b = it.take(20) }, Modifier.weight(1f)); Field("Modelo", m, { m = it.take(24) }, Modifier.weight(1f)) }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Field("Ano", y, { y = it }, Modifier.weight(1f), true, yy == null); Field("Potência (cv)", cv, { cv = it }, Modifier.weight(1f), true, pc == null) }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Field("Motor (litros)", l, { l = it }, Modifier.weight(1f), true, ll == null); Field("Corte (rpm)", rl, { rl = it }, Modifier.weight(1f), true, rr == null) }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Field("Peso (kg)", kg, { kg = it }, Modifier.weight(1f), true, kk == null); Field("Tanque (L)", tk, { tk = it }, Modifier.weight(1f), true, tt == null) }
-        Dim("Cilindrada e combustível entram no cálculo de consumo e potência."); Choice(FuelType.entries, fuel, { it.label }, { fuel = it })
-        Action("Salvar", { g.store.update { x -> x.copy(profile = x.profile.copy(name = n.trim(), car = x.profile.car.copy(brand = b.trim(), model = m.trim(), year = yy!!, powerCv = pc!!, displacementL = ll!!, massKg = kk!!, tankL = tt!!, redline = rr!!, fuel = fuel, fuelCorrection = if (fuel != k.fuel || ll != k.displacementL) 1.0 else x.profile.car.fuelCorrection))) }; onClose() },
-            enabled = yy != null && pc != null && ll != null && kk != null && tt != null && rr != null)
     }
 }
 
@@ -462,6 +416,7 @@ fun SettingsScreen(onBack: () -> Unit) = Frame("Ajustes", onBack) {
                 is UpdateState.Downloading -> Text("Baixando ${(u.progress * 100).toInt()}%"); is UpdateState.Message -> Text(u.text); UpdateState.Checking -> Text("Verificando"); UpdateState.None -> Unit
             }
             if (Updater.enabled && up !is UpdateState.Available) Action("Procurar atualização", { Updater.check(ctx, g.scope, false) }, icon = Ico.REFRESH, primary = false)
+            Action("Ver a apresentação de novo", { g.store.update { it.copy(onboarded = false) } }, Modifier.padding(top = 8.dp), primary = false)
             if (remember { CrashLog.file(ctx).exists() }) Action("Enviar relatório de falha", { share(ctx, CrashLog.file(ctx), "text/plain") }, Modifier.padding(top = 8.dp), Ico.WARN, primary = false)
         }
     }

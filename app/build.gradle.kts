@@ -11,7 +11,7 @@ plugins {
 val keys = Properties().apply { rootProject.file("keystore.properties").takeIf { it.exists() }?.inputStream()?.use(::load) }
 fun key(name: String): String? = keys.getProperty(name) ?: System.getenv("GRID_" + name.uppercase())
 
-val versionText = "0.1.4"
+val versionText = "0.1.5"
 
 android {
     namespace = "app.grid"
@@ -23,6 +23,7 @@ android {
         targetSdk = 36
         versionName = versionText
         versionCode = versionText.split('.').map(String::toInt).let { (a, b, c) -> a * 10000 + b * 100 + c }
+        buildConfigField("String", "SITE", "\"https://pitdash.app\"")
         buildConfigField("String", "UPDATE_REPO", "\"${providers.gradleProperty("grid.updateRepo").getOrElse("")}\"")
     }
 
@@ -58,7 +59,7 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     buildFeatures { compose = true; buildConfig = true }
-    testOptions { unitTests { isIncludeAndroidResources = true; all { it.maxHeapSize = "2g"; it.maxParallelForks = 1; it.setForkEvery(0); for (k in listOf("grid.shots", "grid.site")) System.getProperty(k)?.let { d -> it.systemProperty(k, d) }; it.testLogging { exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL } } } }
+    testOptions { unitTests { isIncludeAndroidResources = true; all { it.maxHeapSize = "2g"; it.maxParallelForks = 1; it.setForkEvery(0); for (k in listOf("grid.shots", "grid.site", "grid.server")) System.getProperty(k)?.let { d -> it.systemProperty(k, d) }; it.testLogging { exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL } } } }
     packaging { resources.excludes += "/META-INF/{AL2.0,LGPL2.1}" }
     lint { disable += setOf("MissingTranslation"); abortOnError = true }
 }
@@ -81,6 +82,10 @@ dependencies {
     implementation("androidx.media3:media3-transformer:1.11.2")
     implementation("androidx.media3:media3-effect:1.11.2")
     implementation("androidx.exifinterface:exifinterface:1.4.1")
+    // Entrar com o Google. O resto da conta fala direto com o nosso servidor.
+    implementation("androidx.credentials:credentials:1.6.0")
+    implementation("androidx.credentials:credentials-play-services-auth:1.6.0")
+    implementation("com.google.android.libraries.identity.googleid:googleid:1.2.0")
     implementation("androidx.car.app:app:1.7.0")
     implementation("androidx.car.app:app-projected:1.7.0")
 

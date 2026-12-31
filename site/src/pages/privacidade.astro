@@ -5,11 +5,23 @@ import { GITHUB } from "../config";
 ---
 <Base titulo="Privacidade | PITDASH" resumo="O que o PITDASH guarda, onde fica e com quem o app e o site conversam pela internet." migalhas={[["Privacidade", "/privacidade"]]} datas={["2026-12-30", "2026-12-31"]}>
   <article class="leitura"><div class="wrap">
-    <h1>Privacidade</h1><p class="lead">Os seus dados ficam no seu aparelho. O app não tem conta, anúncio nem rastreador.</p><time datetime="2026-12-31">Atualizado em 31 de dezembro de 2026</time>
+    <h1>Privacidade</h1><p class="lead">Os seus trajetos ficam no seu aparelho. A conta é opcional, e o app não tem anúncio nem rastreador.</p><time datetime="2026-12-31">Atualizado em 31 de dezembro de 2026</time>
     <div class="prosa solta">
       <h2>O que o app guarda no aparelho</h2>
-      <p>Painéis, trajetos com localização, percursos, abastecimentos, alertas, perfil do carro e as fotos ou vídeos que você criar. Nada disso é enviado para um servidor nosso. Desinstalar o app apaga os dados dele; o que foi salvo na galeria continua lá.</p>
+      <p>Painéis, trajetos com localização, percursos, abastecimentos, alertas, carros, sua foto e as imagens ou vídeos que você criar. Sem conta, nada disso é enviado para um servidor nosso. Desinstalar o app apaga os dados dele; o que foi salvo na galeria continua lá.</p>
       <p>Se o backup do Android estiver ligado, o sistema pode incluir dados do app na cópia da sua conta Google. Isso é controlado nas configurações do aparelho.</p>
+      <h2 id="conta">Se você criar uma conta</h2>
+      <p>A conta serve para levar o seu perfil a outro aparelho e mandar o seu card por link. Guardamos só isto:</p>
+      <ul>
+        <li><strong>Para entrar:</strong> o seu e-mail, o seu telefone ou o identificador da sua conta Google, conforme o jeito que você escolher. Não existe senha. Guardamos também o modelo dos aparelhos em que você entrou.</li>
+        <li><strong>Seu perfil:</strong> nome, nome de usuário, foto, nível, a lista dos seus carros com melhores tempos, velocidade máxima e quilômetros, e os carros emprestados ou alugados que você cadastrar.</li>
+      </ul>
+      <p>Trajetos, localização, percursos, abastecimentos e códigos de falha continuam só no aparelho, mesmo com a conta.</p>
+      <p><strong>Quem vê:</strong> o perfil começa fechado. Quando você envia o link do seu card, quem tiver o link vê nome, nome de usuário, foto, nível, seus carros próprios e as marcas deles. E-mail, telefone, carros emprestados ou alugados e anotações nunca aparecem. Para fechar de novo, desligue "Meu card abre por link" em Editar perfil. As páginas dos cards pedem aos buscadores que não as mostrem.</p>
+      <p><strong>Quem nos ajuda:</strong> a Cloudflare hospeda o servidor e o banco de dados, o Resend entrega o código por e-mail e a Twilio, quando a entrada por telefone estiver disponível, entrega o código por SMS. Eles podem guardar os dados fora do Brasil. Se você entrar com o Google, ele nos informa seu nome, seu e-mail e um identificador. Não vendemos dados nem usamos para anúncios.</p>
+      <p><strong>Por quanto tempo:</strong> enquanto a conta existir. Os pedidos de código guardam um resumo embaralhado do endereço IP, para evitar abuso, e são apagados no primeiro pedido de alguém depois de um dia.</p>
+      <h3 id="apagar">Como apagar a conta</h3>
+      <p>No app, abra Piloto e amigos, toque em Editar perfil e depois em Apagar conta. O perfil, a foto, o card e o jeito de entrar são apagados do servidor na hora. O que está no aparelho continua com você. O banco de dados tem cópias de segurança automáticas da Cloudflare, que somem em até 30 dias.</p>
       <h2>Para que servem as permissões</h2>
       <ul>
         <li><strong>Bluetooth:</strong> falar com o leitor OBD2.</li>
@@ -19,11 +31,12 @@ import { GITHUB } from "../config";
       </ul>
       <h2>Com quem o app fala pela internet</h2>
       <ul>
+        <li><strong>pitdash.app:</strong> diz quais jeitos de entrar estão disponíveis, abre o card de amigos e, se você tiver conta, guarda o seu perfil.</li>
         <li><strong>OpenFreeMap:</strong> baixa os pedaços do mapa por onde você passa. Como em qualquer mapa, o serviço vê o seu endereço IP e a região pedida.</li>
         <li><strong>GitHub:</strong> verifica se há versão nova e baixa a atualização.</li>
       </ul>
       <h2>O que você compartilha</h2>
-      <p>Imagens, vídeos e percursos só saem do aparelho quando você toca em compartilhar. Nas imagens de trajeto, os 300 metros em volta da saída e da chegada ficam escondidos, a menos que você desligue essa proteção.</p>
+      <p>Imagens, vídeos, percursos e o seu card só saem do aparelho quando você toca em compartilhar. Nas imagens de trajeto, os 300 metros em volta da saída e da chegada ficam escondidos, a menos que você desligue essa proteção.</p>
       <h2 id="site">Este site</h2>
       <p>O site, e só ele, usa o Google Analytics, carregado pelo Google Tag Manager, para contar visitas e saber quais páginas ajudam mais. Usa também o Microsoft Clarity, que grava a navegação no site: cliques, toques, rolagem e movimento do mouse. Não usamos isso para anúncios.</p>
       <ul>
@@ -36,7 +49,7 @@ import { GITHUB } from "../config";
       <h2>Doações</h2>
       <p>A doação por Pix acontece no app do seu banco, não neste site. Como em qualquer Pix, quem recebe vê o seu nome, parte do seu CPF, o valor e a mensagem, se você escrever uma. Usamos isso só para reconhecer a doação.</p>
       <h2>Mudanças e contato</h2>
-      <p>Se um recurso novo, como perfis e amigos, precisar enviar dados, esta página muda antes e o app vai pedir a sua autorização. Dúvidas e pedidos: <a href={`${GITHUB}/issues`} rel="noopener">fale com a gente no GitHub</a>. As mensagens lá são públicas, então não inclua dados pessoais.</p>
+      <p>Se um recurso novo precisar enviar outros dados, esta página muda antes e o app vai pedir a sua autorização. As regras de uso estão nos <a href="/termos">Termos de uso</a>. Dúvidas e pedidos: <a href={`${GITHUB}/issues`} rel="noopener">fale com a gente no GitHub</a>. As mensagens lá são públicas, então não inclua dados pessoais.</p>
     </div>
   </div></article>
 </Base>

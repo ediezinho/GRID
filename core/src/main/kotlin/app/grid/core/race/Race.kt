@@ -16,7 +16,7 @@ data class Route(
 @Serializable
 data class Run(
     val id: String, val routeId: String, val driver: String, val car: String, val at: Long,
-    val timeMs: Long, val dist: List<Float>, val time: List<Int>, val speed: List<Float>,
+    val timeMs: Long, val dist: List<Float>, val time: List<Int>, val speed: List<Float>, val carId: String = "",
 ) {
     val maxSpeed get() = speed.maxOrNull() ?: 0f
 
@@ -49,7 +49,7 @@ data class RaceStatus(
 /** Cronometra um percurso: largada e chegada por cruzamento de linha e diferença ao vivo para o fantasma. */
 class RouteRunner(
     val route: Route, private val ghost: Run?, private val driver: String, private val car: String,
-    private val newId: () -> String,
+    private val carId: String = "", private val newId: () -> String,
 ) {
     private val cum = Geo.cumulative(route.points)
     private val total = cum.last()
@@ -95,7 +95,7 @@ class RouteRunner(
     private fun finish(end: Double, now: Long) {
         val ms = (end - startT).toLong()
         val n = tm.indexOfLast { it < ms } + 1
-        lastRun = Run(newId(), route.id, driver, car, now, ms, d.take(n) + total.toFloat(), tm.take(n) + ms.toInt(), sp.take(n) + (sp.getOrNull(n - 1) ?: 0f))
+        lastRun = Run(newId(), route.id, driver, car, now, ms, d.take(n) + total.toFloat(), tm.take(n) + ms.toInt(), sp.take(n) + (sp.getOrNull(n - 1) ?: 0f), carId)
         phase = RacePhase.FINISHED
     }
 

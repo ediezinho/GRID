@@ -41,10 +41,10 @@ class MapDot(val at: GeoPoint, val color: Color, val label: String? = null)
 private class Pose(var x: Double, var y: Double, var head: Double, var bearing: Double)
 
 /** Linha geográfica convertida para os pixels da imagem do mapa. Montar isso a cada quadro travaria aparelhos fracos. */
-private fun pathOn(r: Raster?, pts: List<GeoPoint>): Path? {
-    if (r == null || pts.size < 2) return null
+private fun pathOn(r: Raster?, legs: List<List<GeoPoint>>): Path? {
+    if (r == null || legs.none { it.size > 1 }) return null
     val p = Path(); val half = r.bitmap.width / 2.0
-    pts.forEachIndexed { i, g ->
+    for (pts in legs) if (pts.size > 1) pts.forEachIndexed { i, g ->
         val x = ((Geo.mercX(g.lon) - r.cx) * r.pxPerWorld + half).toFloat(); val y = ((Geo.mercY(g.lat) - r.cy) * r.pxPerWorld + half).toFloat()
         if (i == 0) p.moveTo(x, y) else p.lineTo(x, y)
     }
@@ -113,9 +113,9 @@ fun MiniMap(zoom: Float, headingUp: Boolean, accent: Color, modifier: Modifier =
                 if (hypot(dx, dy) * u > 0.01 || abs(dh) > 0.02 || abs(db) > 0.02) { pose.x += dx; pose.y += dy; pose.head += dh; pose.bearing += db; frame = t }
             }
         }
-        val trail = remember(version) { synchronized(g.drive.trail) { g.drive.trail.toList().let { if (it.size > 3000) Geo.simplify(it, 5.0) else it } } }
+        val trail = remember(version) { g.drive.trail.legs().let { l -> if (l.sumOf { it.size } > 3000) l.map { Geo.simplify(it, 5.0) } else l } }
         val trailPath = remember(raster, trail) { pathOn(raster, trail) }
-        val extraPaths = remember(raster, extra) { extra.map { it to pathOn(raster, it.points) } }
+        val extraPaths = remember(raster, extra) { extra.map { it to pathOn(raster, listOf(it.points)) } }
         Canvas(Modifier.fillMaxSize()) {
             frame // observa o quadro
             val r = raster ?: return@Canvas
@@ -189,7 +189,7 @@ fun FitMap(points: List<GeoPoint>, lines: List<MapLine>, dots: List<MapDot>, mod
                 delay(8500)
             }
         }
-        val paths = remember(raster, lines) { lines.map { it to pathOn(raster, it.points) } }
+        val paths = remember(raster, lines) { lines.map { it to pathOn(raster, listOf(it.points)) } }
         Canvas(Modifier.fillMaxSize()) {
             val r = raster ?: return@Canvas; val half = r.bitmap.width / 2f
             translate(size.width / 2 - half, size.height / 2 - half) {

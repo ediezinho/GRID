@@ -21,9 +21,12 @@ import android.view.Surface
 import androidx.core.content.ContextCompat
 import app.grid.core.geo.Geo
 import app.grid.core.geo.GeoPoint
+import app.grid.core.geo.Trail
 import app.grid.core.model.LinkKind
 import app.grid.core.model.TripMeta
 import app.grid.core.model.TripPoint
+import app.grid.core.model.car
+import app.grid.core.model.main
 import app.grid.core.obd.*
 import app.grid.core.race.*
 import app.grid.core.telemetry.*
@@ -57,20 +60,20 @@ class Drive(private val ctx: Context, val store: Store, private val scope: Corou
     val engine = ObdEngine(telemetry, { visible.keys.toSet() }, { if (tripId != null || store.state.value.autoTrip) tripNeeds else emptySet() }, ::now)
     val obd: StateFlow<ObdState> = engine.state
 
-    internal val derived = DerivedEngine(telemetry, { store.state.value.profile.car }, { store.state.value.fuelPrice })
+    internal val derived = DerivedEngine(telemetry, { store.state.value.car.info }, { store.state.value.fuelPrice })
     val gmeter = GMeter()
     private val _fix = MutableStateFlow<Fix?>(null)
     val fix: StateFlow<Fix?> = _fix.asStateFlow()
 
-    /** Rastro desde a partida. A lista só cresce; quem desenha observa a versão. */
-    val trail = ArrayList<GeoPoint>()
+    /** Rastro desde a partida. Quem desenha observa a versão. */
+    val trail = Trail()
     val trailVersion = MutableStateFlow(0)
 
     internal val _accel = MutableStateFlow<Map<String, AccelMark>>(emptyMap())
     val accel: StateFlow<Map<String, AccelMark>> = _accel.asStateFlow()
     val accelElapsed = MutableStateFlow<Double?>(null)
     private val accelTimer = AccelTimer { r ->
-        val best = store.state.value.profile.best[r.key]?.seconds
+        val best = store.state.value.car.best[r.key]?.seconds
         val rec = if (demo) best == null || r.seconds < best else store.recordAccel(r.copy(at = System.currentTimeMillis()))
         _accel.update { it + (r.key to AccelMark(r, rec, best?.let { b -> r.seconds - b })) }
         if (rec && !demo) alerts.post(AlertKind.RECORD, "Novo recorde: ${AccelTimer.label(r.key)}", "%.2f s".format(Br, r.seconds) + (best?.let { ", %.2f s mais rápido que antes".format(Br, it - r.seconds) } ?: ""))
@@ -140,7 +143,7 @@ class Drive(private val ctx: Context, val store: Store, private val scope: Corou
 
     fun disconnect() {
         link?.cancel(); link = null
-        if (demo) { demo = false; sim = null; _fix.value = null; endTrip(); synchronized(trail) { trail.clear() }; trailVersion.value++ ; telemetry.clear() }
+        if (demo) { demo = false; sim = null; _fix.value = null; endTrip(); trail.clear(); trailVersion.value++ ; telemetry.clear() }
         engine.setState(ObdState.Idle)
     }
 
@@ -213,11 +216,7 @@ class Drive(private val ctx: Context, val store: Store, private val scope: Corou
 
     internal fun addTrail(f: Fix) {
         if (f.accuracy > 40) return
-        synchronized(trail) {
-            if (trail.isNotEmpty() && Geo.distance(trail.last(), f.point) < 6) return
-            trail += f.point
-        }
-        trailVersion.value++
+        if (trail.add(f.point, f.t)) trailVersion.value++
     }
 
     // ---- trajeto automático ----
@@ -236,7 +235,7 @@ class Drive(private val ctx: Context, val store: Store, private val scope: Corou
         if (t - lastWrite < 1000) return
         lastWrite = t
         fun g(id: String) = telemetry.fresh(id, t, 6000)?.toFloat()
-        val f = _fix.value?.takeIf { t - it.t < 5000 }
+        val f = _fix.value?.takeIf { t - it.t < 5000 && it.accuracy <= 60 }
         val p = TripPoint((t - tripStart).toInt(), f?.point?.lat, f?.point?.lon, g(S.V), g(S.RPM), g(S.MAP), g(S.THROTTLE), telemetry.fresh(S.COOLANT, t, 20000)?.toFloat(), g(S.KML), g(S.POWER), g(S.TORQUE))
         out?.apply { write(p.encode()); newLine(); flush() }
         if (!demo) {
@@ -245,16 +244,20 @@ class Drive(private val ctx: Context, val store: Store, private val scope: Corou
             val dl = derived.trip.liters - litersMark; val dk = derived.trip.km - kmMark
             if (dl > 0.05 || dk > 0.5) {
                 litersMark = derived.trip.liters; kmMark = derived.trip.km
-                store.update { it.copy(litersSinceFill = it.litersSinceFill + dl, profile = it.profile.copy(totalKm = it.profile.totalKm + dk)) }
+                store.drove(tripCar.id, dk, dl)
             }
         }
     }
 
+    private var tripCar = store.state.value.car
+
     private fun beginTrip(t: Long) {
+        tripCar = store.state.value.car
+        if (!demo && tripCar.id != store.state.value.profile.main.id) alerts.post(AlertKind.CAR, "Você está no ${tripCar.info.title}", "Este trajeto e os tempos vão para ele. Voltou ao seu carro? Troque em Piloto e amigos.", "other:${tripCar.id}:${System.currentTimeMillis() / 86_400_000}")
         tripWall = System.currentTimeMillis(); tripStart = t; idleSince = 0; lastWrite = 0; litersMark = 0.0; kmMark = 0.0
         derived.trip.reset(t)
         _accel.value = emptyMap()
-        synchronized(trail) { trail.clear() }; trailVersion.value++
+        trail.clear(); trailVersion.value++
         val id = (if (demo) "demo" else "") + tripWall
         out = store.tripFile(id).bufferedWriter()
         _tripId.value = id
@@ -267,15 +270,25 @@ class Drive(private val ctx: Context, val store: Store, private val scope: Corou
         val d = derived.trip
         if (d.km < 0.2) { store.deleteTrip(id); return }
         val demoTrip = id.startsWith("demo")
-        val meta = TripMeta(id, tripWall, System.currentTimeMillis(), d.km, d.liters, d.liters * store.state.value.fuelPrice, d.top, d.avg, _accel.value.values.map { it.result }, demoTrip)
+        if (!demoTrip) { store.drove(tripCar.id, d.km - kmMark, d.liters - litersMark); kmMark = d.km; litersMark = d.liters }
+        val meta = TripMeta(id, tripWall, System.currentTimeMillis(), d.km, d.liters, d.liters * store.state.value.fuelPrice, d.top, d.avg, _accel.value.values.map { it.result }, demoTrip, car = tripCar.info.title, carId = tripCar.id)
         scope.launch(Dispatchers.IO) { runCatching { store.saveTrip(meta) } }
+    }
+
+    /** Troca o carro em uso. O trajeto em andamento fecha no carro antigo e outro começa no novo. */
+    fun useCar(id: String?) {
+        if (id == store.state.value.car.id) return
+        endTrip(); _accel.value = emptyMap()
+        store.update { it.copy(driving = id) }
+        raceRoute.value?.let(::arm)
     }
 
     // ---- competição ----
     fun arm(route: Route) {
         val p = store.state.value.profile
         val ghost = store.runs.value.filter { it.routeId == route.id }.minByOrNull { it.timeMs }
-        runner = RouteRunner(route, ghost, p.name.ifBlank { "Eu" }, p.car.title, ::newId)
+        val k = store.state.value.car
+        runner = RouteRunner(route, ghost, p.name.ifBlank { "Eu" }, k.info.title, k.id, ::newId)
         raceRoute.value = route
         race.value = RaceStatus(RacePhase.APPROACH, toStartM = _fix.value?.let { Geo.distance(it.point, route.points.first()) } ?: 0.0)
     }
@@ -293,11 +306,11 @@ class Drive(private val ctx: Context, val store: Store, private val scope: Corou
         if (before == null || r.timeMs < before.timeMs) alerts.post(AlertKind.RECORD, "Melhor tempo em $name", lapTime(r.timeMs) + (before?.let { ", ${delta(r.timeMs - it.timeMs)} s em relação a ${it.driver}" } ?: ""))
     }
 
-    fun startDraft() { synchronized(trail) { draftFrom = trail.size }; drafting.value = now() }
+    fun startDraft() { draftFrom = trail.size; drafting.value = now() }
     fun cancelDraft() { drafting.value = null }
     /** Fecha o percurso criado na hora. Se a chegada cai perto da largada, vira circuito. */
     fun finishDraft(name: String): Route? {
-        val pts = synchronized(trail) { trail.drop(draftFrom.coerceAtMost(trail.size)).toList() }
+        val pts = trail.since(draftFrom)
         drafting.value = null
         return routeFrom(name, pts)
     }
@@ -312,18 +325,20 @@ class Drive(private val ctx: Context, val store: Store, private val scope: Corou
     // ---- GPS ----
     private var locating = false
     private val gps = object : LocationListener {
-        override fun onLocationChanged(l: Location) {
-            if (demo) return
-            val prev = _fix.value
-            val head = when {
-                l.hasBearing() && l.speed > 1.2 -> l.bearing.toDouble()
-                else -> prev?.heading ?: 0.0
-            }
-            onFix(Fix(GeoPoint(l.latitude, l.longitude), l.speed * 3.6, head, l.altitude, if (l.hasAccuracy()) l.accuracy.toDouble() else 99.0, now()))
-        }
+        override fun onLocationChanged(l: Location) = use(l, if (l.hasAccuracy()) l.accuracy.toDouble() else 99.0)
         override fun onProviderEnabled(p: String) {}
         override fun onProviderDisabled(p: String) {}
         @Deprecated("exigido em Android antigo") override fun onStatusChanged(p: String?, s: Int, e: Bundle?) {}
+    }
+
+    private fun use(l: Location, accuracy: Double) {
+        if (demo) return
+        val prev = _fix.value
+        val head = when {
+            l.hasBearing() && l.speed > 1.2 -> l.bearing.toDouble()
+            else -> prev?.heading ?: 0.0
+        }
+        onFix(Fix(GeoPoint(l.latitude, l.longitude), l.speed * 3.6, head, l.altitude, accuracy, now()))
     }
 
     internal fun onFix(f: Fix) {
@@ -339,7 +354,7 @@ class Drive(private val ctx: Context, val store: Store, private val scope: Corou
         runCatching {
             lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 200, 0f, gps, Looper.getMainLooper())
             locating = true
-            lm.getLastKnownLocation(LocationManager.GPS_PROVIDER)?.let { if (_fix.value == null) gps.onLocationChanged(it) }
+            lm.getLastKnownLocation(LocationManager.GPS_PROVIDER)?.let { if (_fix.value == null) use(it, 999.0) } // Posição antiga: abre o mapa por ali, mas não entra no caminho.
         }.onFailure { Log.w("PITDASH", "GPS indisponível", it) }
     }
 

@@ -1,6 +1,11 @@
 package app.grid.ui
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -33,17 +38,18 @@ private val Night = Color(0xFF0D1013)
 private val Soft = Color(0xFFA9B1B8)
 
 /** Inclinação das letras do logo, repetida no avatar e nas barras. */
-private val Slant = GenericShape { s, _ -> val k = s.height * 0.21f; moveTo(k, 0f); lineTo(s.width, 0f); lineTo(s.width - k, s.height); lineTo(0f, s.height); close() }
+internal val Slant = GenericShape { s, _ -> val k = s.height * 0.21f; moveTo(k, 0f); lineTo(s.width, 0f); lineTo(s.width - k, s.height); lineTo(0f, s.height); close() }
 
 fun initials(name: String): String = name.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }.let { w -> if (w.isEmpty()) "?" else if (w.size == 1) w[0].take(2) else "${w.first()[0]}${w.last()[0]}" }.uppercase()
 
 /** Cartão de jogador: quem é, com que carro, em que nível e quem corre junto. Escuro nos dois temas, com a cor escolhida pelo piloto. */
 @Composable
-fun PlayerCard(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null) {
+fun PlayerCard(modifier: Modifier = Modifier, carId: String? = null, onCar: ((String) -> Unit)? = null, onClick: (() -> Unit)? = null) {
     val g = LocalGraph.current; val c = LocalColors.current
     val s by g.store.state.collectAsState(); val runs by g.store.runs.collectAsState(); val p = s.profile
     val mine = p.name.ifBlank { "Eu" }
     val level = remember(p.totalKm, p.best, runs, mine) { Level.of(p.totalKm, p.best.size, runs.count { it.driver == mine }) }
+    val cars = p.garage; val car = cars.firstOrNull { it.id == carId } ?: s.car; val photo by g.account.photo.collectAsState()
     val hi = if (c.accent.luminanceOk()) c.accent else mix(c.accent, Color.White, 0.35f)
     Column(modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Brush.linearGradient(listOf(mix(Night, c.accent, 0.42f), mix(Night, c.accent, 0.10f), Night)))
         .drawBehind {
@@ -54,11 +60,15 @@ fun PlayerCard(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null) {
         .border(1.5.dp, Brush.linearGradient(listOf(c.accent, c.accent.copy(alpha = 0.15f))), RoundedCornerShape(20.dp))
         .then(if (onClick != null) Modifier.clickable(onClickLabel = "Abrir piloto e amigos", onClick = onClick) else Modifier).padding(18.dp), Arrangement.spacedBy(14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(74.dp, 66.dp).clip(Slant).background(c.accent), Alignment.Center) { Text(initials(p.name), color = c.onAccent, fontFamily = Display, fontWeight = FontWeight.Black, fontSize = 27.sp, maxLines = 1) }
+            Box(Modifier.size(74.dp, 66.dp).clip(Slant).background(c.accent), Alignment.Center) {
+                val face = photo
+                if (face != null) Image(remember(face) { face.asImageBitmap() }, "Sua foto", Modifier.fillMaxSize(), contentScale = ContentScale.Crop) else Text(initials(p.name), color = c.onAccent, fontFamily = Display, fontWeight = FontWeight.Black, fontSize = 27.sp, maxLines = 1)
+            }
             Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
                 Text(p.name.ifBlank { "Seu nome" }, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 23.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(p.car.title, color = Soft, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text("${p.car.powerCv} cv", color = Soft, fontSize = 14.sp, maxLines = 1)
+                if (p.username.isNotEmpty()) Text("@${p.username}", color = hi, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("${if (cars.size > 1) Garage.tag(cars, car) + " · " else ""}${car.info.title}", color = Soft, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("${car.info.powerCv} cv", color = Soft, fontSize = 14.sp, maxLines = 1)
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text("NÍVEL", color = Soft, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
@@ -74,10 +84,19 @@ fun PlayerCard(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null) {
                 Text(t, color = Soft, fontSize = 12.sp, maxLines = 1)
                 Row { Text(v, Modifier.alignByBaseline(), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 22.sp, maxLines = 1); Text(" $u", Modifier.alignByBaseline(), color = Soft, fontSize = 12.sp, maxLines = 1) }
             }
-            stat("0 a 100", p.best["0-100"]?.let { num(it.seconds, 1) } ?: "--", "s"); stat("Máxima", if (p.topSpeed > 0) num(p.topSpeed, 0) else "--", "km/h"); stat("Rodados", num(p.totalKm, 0), "km")
+            stat("0 a 100", car.best["0-100"]?.let { num(it.seconds, 1) } ?: "--", "s"); stat("Máxima", if (car.topSpeed > 0) num(car.topSpeed, 0) else "--", "km/h"); stat("Rodados", num(car.km, 0), "km")
+        }
+        // P1 é o principal. Tocar mostra as marcas de cada carro.
+        if (onCar != null && cars.size > 1) Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) { cars.forEach { k ->
+            val on = k.id == car.id
+            Text(if (k.mine) "${Garage.seat(cars, k.id)} ${k.info.model}" else "${k.info.model} · ${k.use.tag}", Modifier.clip(RoundedCornerShape(9.dp)).background(if (on) c.accent else Color.White.copy(alpha = 0.12f)).clickable(onClickLabel = "Ver este carro") { onCar(k.id) }.padding(horizontal = 13.dp, vertical = 10.dp),
+                color = if (on) c.onAccent else Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        } }
+        if (s.driving != null) Row(Modifier.clip(RoundedCornerShape(9.dp)).background(Color.White.copy(alpha = 0.12f)).padding(horizontal = 12.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Ico.CAR, 18.dp, hi); Text("Dirigindo agora: ${s.car.info.title}", Modifier.padding(start = 9.dp), color = Color.White, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         if (onClick != null) Row(verticalAlignment = Alignment.CenterVertically) {
-            s.friends.take(5).forEachIndexed { i, f -> Avatar(f.profile.name, Modifier.offset(x = (-8 * i).dp)) }
+            s.friends.take(5).forEachIndexed { i, f -> Avatar(f.profile.name, Modifier.offset(x = (-8 * i).dp), f.photo) }
             val n = s.friends.size
             Text(if (n == 0) "Chame um amigo para comparar tempos" else if (n == 1) "1 amigo" else "$n amigos", Modifier.weight(1f).padding(start = if (n == 0) 0.dp else (10 - 8 * (n.coerceAtMost(5) - 1)).coerceAtLeast(0).dp), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
             Icon(Ico.NEXT, 22.dp, Color.White)
@@ -90,8 +109,10 @@ private fun Color.luminanceOk() = (0.299f * red + 0.587f * green + 0.114f * blue
 private val People = listOf(0xFF2E9BFF, 0xFFFF7A00, 0xFF7C5CFF, 0xFF17B45B, 0xFFFF2E93, 0xFFE0A800)
 
 @Composable
-fun Avatar(name: String, modifier: Modifier = Modifier) = Box(modifier.size(34.dp).clip(CircleShape).background(Night).padding(2.dp).clip(CircleShape).background(Color(People[(name.hashCode() and 0x7fffffff) % People.size].toInt())), Alignment.Center) {
-    Text(initials(name), color = Color.White, fontSize = 12.sp, lineHeight = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+fun Avatar(name: String, modifier: Modifier = Modifier, photo: String? = null) = Box(modifier.size(34.dp).clip(CircleShape).background(Night).padding(2.dp).clip(CircleShape).background(Color(People[(name.hashCode() and 0x7fffffff) % People.size].toInt())), Alignment.Center) {
+    val a = LocalGraph.current.account; val face by produceState<android.graphics.Bitmap?>(null, photo) { value = photo?.let { a.face(it) } }
+    val f = face
+    if (f != null) Image(remember(f) { f.asImageBitmap() }, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) else Text(initials(name), color = Color.White, fontSize = 12.sp, lineHeight = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
 }
 
 // ---------------------------------------------------------------- Alertas
@@ -116,7 +137,7 @@ fun AlertsScreen(onBack: () -> Unit, go: (Screen) -> Unit) {
             if (kinds.size > 1) item { Choice(listOf<AlertKind?>(null) + kinds, kind, { it?.label ?: "Todos" }, { kind = it }) }
             if (list.isEmpty()) item { Empty(Ico.BELL, "Tudo em ordem", "Falhas da ECU, motor quente, recordes e tempos dos amigos ficam registrados aqui") }
             items(list, key = { it.id }) { a ->
-                Panel(onClick = { go(when (a.kind) { AlertKind.FAULT -> Screen.DIAG; AlertKind.CAR -> Screen.SENSORS; AlertKind.FRIEND -> if (a.key?.startsWith("beat") == true) Screen.ROUTES else Screen.PILOT; AlertKind.RECORD -> Screen.PILOT; AlertKind.APP -> Screen.SETTINGS }) }) {
+                Panel(onClick = { go(when (a.kind) { AlertKind.FAULT -> Screen.DIAG; AlertKind.CAR -> if (a.key?.startsWith("other:") == true) Screen.PILOT else Screen.SENSORS; AlertKind.FRIEND -> if (a.key?.startsWith("beat") == true) Screen.ROUTES else Screen.PILOT; AlertKind.RECORD -> Screen.PILOT; AlertKind.APP -> Screen.SETTINGS }) }) {
                     Row {
                         Icon(a.kind.ico(), 26.dp, if (a.resolvedAt != null) c.dim else a.kind.color())
                         Column(Modifier.weight(1f).padding(start = 14.dp), Arrangement.spacedBy(3.dp)) {

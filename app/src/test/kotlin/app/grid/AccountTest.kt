@@ -1,0 +1,152 @@
+package app.grid
+
+import android.graphics.Bitmap
+import android.net.Uri
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.test.core.app.ApplicationProvider
+import app.grid.account.*
+import app.grid.core.model.*
+import app.grid.core.telemetry.AccelResult
+import app.grid.map.TileStore
+import app.grid.ui.*
+import kotlinx.coroutines.runBlocking
+import org.junit.Assume.assumeTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+import java.io.IOException
+import java.net.URL
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+private const val PHONE = "w411dp-h891dp-port-xhdpi"
+
+/** Apresentação, entrada, conta e card por link. O servidor aqui é de mentira, menos no último teste. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], application = android.app.Application::class, qualifiers = PHONE)
+class AccountTest {
+    @get:Rule val rule = createAndroidComposeRule<androidx.activity.ComponentActivity>()
+
+    /** Um servidor de uma conta só, com o código 123456. */
+    private class Fake : Wire("") {
+        var opts = """{"google":"app","email":true,"phone":true}"""; var off = false; var username: String? = null; var public = false; var profile = "{}"; var photo: ByteArray? = null; var card: ByteArray? = null; var at = 1000L; var cardAt = 1000L; var out = false; var isNew = true; val log = ArrayList<String>()
+        private fun me() = """{"id":"u1","username":${if (username == null) "null" else "\"$username\""},"public":$public,"photo":${photo?.let { at }},"card":${card?.let { cardAt }},"updatedAt":1,"profile":$profile}"""
+        override fun send(method: String, path: String, token: String?, body: ByteArray?, type: String): Pair<Int, ByteArray> {
+            if (off) throw IOException("sem rede"); synchronized(log) { log += "$method $path" }; val b = body?.decodeToString().orEmpty()
+            fun ok(s: String) = 200 to s.encodeToByteArray()
+            fun no(c: Int, m: String) = c to """{"error":"$m"}""".encodeToByteArray()
+            if (path.startsWith("/v1/me") && (token != "t" || out)) return no(401, "Entre de novo")
+            return when ("$method $path") {
+                "GET /v1/auth/options" -> ok(opts); "POST /v1/auth/code" -> ok("""{"id":"c1"}""")
+                "POST /v1/auth/verify" -> if ("\"123456\"" in b) ok("""{"token":"t","isNew":$isNew,"user":${me()}}""") else no(400, "Código errado. Confira e tente de novo")
+                "GET /v1/names/ana.souza" -> ok("""{"username":"ana.souza","free":true}"""); "GET /v1/names/rafa" -> ok("""{"username":"rafa","free":false}""")
+                "GET /v1/me" -> ok(me()); "DELETE /v1/me" -> { out = true; ok("{}") }; "POST /v1/auth/logout" -> ok("{}")
+                "PUT /v1/me" -> { val j = org.json.JSONObject(b); if (j.has("username")) username = j.getString("username"); if (j.has("public")) public = j.getBoolean("public"); if (j.has("profile")) profile = j.getJSONObject("profile").toString(); ok(me()) }
+                "GET /v1/me/photo" -> 200 to photo!!; "PUT /v1/me/photo" -> { photo = body; ok("""{"at":${++at}}""") }; "DELETE /v1/me/photo" -> { photo = null; card = null; ok("{}") }
+                "PUT /v1/me/card" -> { card = body; ok("""{"at":${++cardAt * 1000}}""") }
+                "GET /v1/p/rafa" -> ok("""{"profile":{"id":"r1","username":"rafa","name":"Rafa Lima","car":{"brand":"Volkswagen","model":"Gol GTI","year":1994,"powerCv":141},"cars":[{"id":"x","info":{"brand":"Volkswagen","model":"Gol GTI","year":1994,"powerCv":141},"use":"OWN","topSpeed":191,"best":{"0-100":{"key":"0-100","seconds":8.9,"at":1}},"km":320},{"id":"y","info":{"brand":"Fiat","model":"Uno","year":1990,"powerCv":60},"use":"OWN"}],"topSpeed":191,"best":{},"totalKm":900,"level":4},"photo":null,"updatedAt":1}""")
+                else -> no(404, "Este card não existe ou está fechado")
+            }
+        }
+        fun calls(s: String) = synchronized(log) { log.count { it == s } }
+    }
+    private val fake = Fake()
+    private fun graph(w: Wire = fake) = Graph(ApplicationProvider.getApplicationContext(), object : TileStore(File("/nao-existe")) { override fun load(z: Int, x: Int, y: Int) = ByteArray(0) }, w)
+    private val picture = Bitmap.createBitmap(700, 900, Bitmap.Config.ARGB_8888).apply { eraseColor(0xFF7090C0.toInt()) }
+
+    private fun snap(name: String) {
+        repeat(8) { rule.mainClock.advanceTimeBy(200); Thread.sleep(40) }
+        val view = org.robolectric.shadows.ShadowDialog.getLatestDialog()?.window?.decorView ?: rule.activity.window.decorView; val b = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888); rule.runOnUiThread { view.draw(android.graphics.Canvas(b)) }
+        System.getProperty("grid.shots")?.let { d -> File(d).mkdirs(); File(d, "$name.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) } }
+    }
+    private fun show(g: Graph, dark: Boolean = true, accent: Long = 0xFF00D5C0, c: @Composable () -> Unit) { rule.mainClock.autoAdvance = false; rule.setContent { GridTheme(g, accent, dark) { c() } }; repeat(4) { rule.mainClock.advanceTimeBy(200); Thread.sleep(30) } }
+    private fun see(t: String, exact: Boolean = false): SemanticsMatcher { val m = hasText(t, substring = !exact); repeat(80) { if (rule.onAllNodes(m).fetchSemanticsNodes().isNotEmpty()) return m; rule.mainClock.advanceTimeBy(150); Thread.sleep(15) }; rule.onAllNodes(m)[0].assertExists("faltou: $t"); return m }
+    /** Na troca de tela as duas existem por um instante: vale a de cima, que é a última. */
+    private fun tap(t: String) {
+        val m = see(t, true) and hasClickAction(); fun frames() = repeat(5) { rule.mainClock.advanceTimeBy(120); Thread.sleep(12) }
+        fun last() = rule.onAllNodes(m).let { all -> all[all.fetchSemanticsNodes().size - 1] }
+        frames(); runCatching { last().performScrollTo() }; frames(); last().performClick(); frames()
+    }
+    private fun type(label: String, v: String) { see(label); rule.onAllNodes(hasText(label, substring = true) and hasSetTextAction())[0].performTextReplacement(v); repeat(4) { rule.mainClock.advanceTimeBy(150); Thread.sleep(15) } }
+
+    /** O caminho inteiro da primeira vez, com o dedo: apresentação, conta, nome, carro, cor e painel. */
+    @Test fun primeiraVezCriandoConta() {
+        val g = graph(); show(g) { Root(g) }
+        see("O painel do seu carro"); snap("70_intro"); tap("Entrar gratuitamente"); see("Continuar com o Google"); snap("71_criar_conta")
+        type("E-mail", "ana@x.com"); tap("Inscreva-se"); see("Digite o código"); snap("72_codigo")
+        type("Código", "111111"); see("Código errado"); type("Código", "123456")
+        see("Escolha seu nome"); type("Nome de usuário", "rafa"); see("já é de outra pessoa"); type("Nome de usuário", "ana.souza"); see("Disponível"); snap("73_usuario"); tap("Continuar")
+        see("Quem está no volante"); type("Seu nome", "Ana Souza"); snap("74_quem"); tap("Continuar")
+        see("Qual é o seu carro"); snap("75_carro"); type("Marca", "Fiat"); type("Modelo", "Uno"); type("Ano", "1994"); type("Potência", "61"); tap("Continuar")
+        see("Deixe com a sua cara"); snap("76_cor"); tap("Continuar"); see("Tudo pronto"); snap("77_pronto"); tap("Ir para o painel")
+        repeat(60) { if (!fake.profile.contains("Uno")) { rule.mainClock.advanceTimeBy(100); Thread.sleep(25) } }
+        val s = g.store.state.value; assertTrue(s.onboarded); assertEquals("Fiat Uno 1994", s.profile.car.title); assertEquals("ana.souza", s.profile.username); assertEquals("Ana Souza", s.profile.name); assertTrue("Uno" in fake.profile && "Ana Souza" in fake.profile, fake.profile)
+    }
+
+    @Test fun primeiraVezSemConta() {
+        fake.off = true; val g = graph(); show(g) { Root(g) }
+        tap("Fazer login"); see("Sem internet agora"); tap("Continuar sem conta"); see("Quem está no volante"); tap("Continuar"); see("Qual é o seu carro"); tap("Preencher depois"); see("Deixe com a sua cara"); tap("Continuar"); see("Tudo pronto"); tap("Ir para o painel"); assertTrue(g.store.state.value.onboarded); assertNull(g.account.session.value)
+    }
+
+    @Test fun servidorSemLoginNaoOfereceConta() { fake.opts = """{"google":null,"email":false,"phone":false}"""; val g = graph(); show(g) { Root(g) }; see("Começar"); assertTrue(rule.onAllNodes(hasText("Fazer login")).fetchSemanticsNodes().isEmpty()); tap("Começar"); see("Quem está no volante") }
+
+    @Test @Config(qualifiers = "w1024dp-h600dp-land-mdpi") fun apresentacaoNaMultimidia() { val g = graph(); show(g, accent = 0xFFE10600) { Welcome(setup = true, onDone = {}) }; see("O painel do seu carro"); snap("78_intro_mm") }
+    @Test fun entrarNoClaro() { val g = graph(); show(g, false, 0xFFE10600) { Welcome(Step.AUTH, false, {}) }; see("Continuar com o Google"); tap("Usar telefone"); see("Celular com DDD"); snap("79_telefone_claro") }
+
+    private suspend fun Accounts.login() = enter(askCode(false, "ana@x.com"), "123456")
+
+    @Test fun contaGuardaCarrosFotoECard() = runBlocking {
+        val g = graph(); g.store.update { it.copy(profile = it.profile.copy(name = "Ana")) }; g.account.setPhoto(picture)
+        g.account.login(); assertTrue(fake.photo != null, "a foto tirada antes da conta sobe"); g.account.setUsername("ana.souza"); assertEquals("ana.souza", g.store.state.value.profile.username)
+        val a = g.account.link(); assertTrue(Regex("https://pitdash.app/p/ana.souza\\?c=[0-9a-z]+").matches(a), a); assertTrue(fake.public && fake.card!!.size in 10_000..290_000)
+        assertEquals(a, g.account.link()); assertEquals(1, fake.calls("PUT /v1/me/card"), "card igual não sobe de novo")
+        g.store.update { s -> Garage.edit(s, s.car.id) { it.copy(best = mapOf("0-100" to AccelResult("0-100", 9.9, 1))) } }; assertTrue(a != g.account.link(), "card novo, link novo"); assertTrue("9.9" in fake.profile)
+
+        // Outro aparelho da mesma pessoa, com o perfil de fábrica.
+        File(ApplicationProvider.getApplicationContext<android.content.Context>().filesDir, "state.json").delete(); File(ApplicationProvider.getApplicationContext<android.content.Context>().noBackupFilesDir, "account.json").delete(); File(ApplicationProvider.getApplicationContext<android.content.Context>().filesDir, "photo.jpg").delete()
+        fake.isNew = false; val h = graph(); h.account.login(); val s = h.store.state.value; assertEquals("Ana", s.profile.name); assertEquals(1, s.profile.cars.size); assertEquals(9.9, s.car.best["0-100"]!!.seconds); assertTrue(h.account.photo.value != null, "a foto desce")
+        // Mudou num, chega no outro, e o aparelho parado não devolve o nome antigo.
+        h.store.update { it.copy(profile = it.profile.copy(name = "Ana Souza")) }; h.account.sync(); g.account.sync(); assertEquals("Ana Souza", g.store.state.value.profile.name); h.account.sync(); assertEquals("Ana Souza", h.store.state.value.profile.name)
+        h.account.clearPhoto(); assertNull(fake.photo); g.account.sync(); assertNull(g.account.photo.value, "tirar num aparelho tira no outro")
+    }
+
+    @Test fun contaEncerradaEmOutroLugarNaoPerdeNada() = runBlocking {
+        val g = graph(); g.account.login(); g.store.update { it.copy(profile = it.profile.copy(name = "Ana")) }
+        fake.off = true; assertEquals("Sem internet agora. Tente de novo", assertFailsWith<AccountError> { g.account.sync() }.message); assertTrue(g.account.session.value != null, "sem internet continua na conta")
+        fake.off = false; fake.out = true; assertFailsWith<AccountError> { g.account.sync() }; assertNull(g.account.session.value); assertEquals("Ana", g.store.state.value.profile.name)
+        fake.out = false; g.account.login(); g.account.erase(); assertNull(g.account.session.value); assertEquals("", g.store.state.value.profile.username)
+    }
+
+    @Test fun amigoPeloLink() {
+        for ((u, n) in listOf("https://pitdash.app/p/rafa?c=1x" to "rafa", "pitdash://p/Rafa.Lima" to "rafa.lima", "https://mal.com/p/rafa" to null, "https://pitdash.app/p/a/b" to null, "https://pitdash.app/p/%27or" to null, "http://pitdash.app/p/rafa" to null, "content://x/p/rafa" to null)) assertEquals(n, Accounts.usernameIn(Uri.parse(u)), u)
+        val g = graph(); show(g) { FriendLinkSheet("rafa") {} }; see("Gol GTI"); snap("80_amigo_link"); assertTrue(g.store.state.value.friends.isEmpty(), "abrir o link não adiciona sozinho"); tap("Adicionar aos amigos")
+        val f = g.store.state.value.friends.single(); assertEquals("Rafa Lima", f.profile.name); assertEquals(2, f.profile.garage.size); runBlocking { assertNull(g.account.face("https://mal.com/v1/p/x/photo.jpg")) }
+    }
+
+    @Test fun enviarCardComConta() { val g = graph(); runBlocking { g.account.login(); g.account.setUsername("ana.souza") }; g.store.update { it.copy(profile = it.profile.copy(name = "Ana Souza")) }; show(g) { ShareCardSheet({}) {} }; see("Enviar link"); snap("81_enviar_link") }
+    @Test fun perfilComConta() { val g = graph(); runBlocking { g.account.login(); g.account.setUsername("ana.souza") }; show(g, false) { ProfileSheet {} }; see("Meu card abre por link"); snap("82_perfil_conta") }
+
+    /** Contra o servidor de verdade rodando aqui: node server/test/app.mjs, e depois -Dgrid.server=http://127.0.0.1:8793. */
+    @Test fun servidorDeVerdade() = runBlocking {
+        val base = System.getProperty("grid.server"); assumeTrue("sem -Dgrid.server", base != null)
+        val who = "p" + System.nanoTime().toString(36).takeLast(9)
+        fun code() = URL("http://127.0.0.1:8794/codigo").readText()
+        val g = graph(Wire(base!!)); val a = g.account; assertTrue(a.loadOptions().email)
+        g.store.update { s -> Garage.add(s, GarageCar("al", CarProfile("Fiat", "Mobi", 2024, 74), CarUse.RENTAL, "Localiza")).copy(profile = s.profile.copy(name = "Ana Souza", cars = s.profile.cars + GarageCar("al", CarProfile("Fiat", "Mobi", 2024, 74), CarUse.RENTAL, "Localiza"))) }; a.setPhoto(picture)
+        val id = a.askCode(false, "$who@x.com"); assertFailsWith<AccountError> { a.enter(id, "000000") }; assertTrue(a.enter(id, code()))
+        assertTrue(a.isFree(who)); a.setUsername(who); val link = a.link(); assertTrue("/p/$who?c=" in link, link)
+        val html = URL(link.replace(BuildConfig.SITE, base)).readText(); assertTrue("Ana Souza" in html && "Honda Civic 2001" in html && "Mobi" !in html, html.take(400))
+        val card = URL(Regex("og:image\" content=\"([^\"]+)").find(html)!!.groupValues[1].replace(Regex("^https?://[^/]+"), base)).readBytes(); assertEquals(1000, android.graphics.BitmapFactory.decodeByteArray(card, 0, card.size).width)
+        val f = a.find(who); assertEquals("Ana Souza", f.profile.name); assertEquals(1, f.profile.cars.size); assertTrue(f.photo!!.startsWith("http"))
+        a.sync(); a.setPublic(false); assertEquals(404, assertFailsWith<AccountError> { a.find(who) }.status); a.erase(); assertNull(a.session.value); Unit
+    }
+}

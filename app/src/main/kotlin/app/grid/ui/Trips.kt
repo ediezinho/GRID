@@ -92,7 +92,7 @@ fun TripsScreen(onBack: () -> Unit, onShare: (List<TripMeta>) -> Unit = {}, open
 
 @Composable
 private fun DayCard(d: TripDay, on: Boolean, now: Long, toggle: () -> Unit, share: () -> Unit, open: (TripMeta) -> Unit) {
-    val c = LocalColors.current; val g = LocalGraph.current; val turn by animateFloatAsState(if (on) 180f else 0f, label = "seta")
+    val c = LocalColors.current; val g = LocalGraph.current; val many = g.store.state.collectAsState().value.profile.garage.size > 1; val turn by animateFloatAsState(if (on) 180f else 0f, label = "seta")
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(c.card).animateContentSize()) {
         Column(Modifier.fillMaxWidth().clickable(onClickLabel = if (on) "Fechar o dia" else "Ver os trajetos do dia", onClick = toggle).padding(start = 16.dp, end = 16.dp, top = 13.dp, bottom = 14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -109,7 +109,7 @@ private fun DayCard(d: TripDay, on: Boolean, now: Long, toggle: () -> Unit, shar
                 Row(Modifier.fillMaxWidth().clickable { open(t) }.padding(start = 16.dp, end = 4.dp).heightIn(min = 62.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Row(verticalAlignment = Alignment.CenterVertically) { Text(t.title(), Modifier.weight(1f, false).padding(end = 8.dp), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis); if (t.demo && !d.trips.all { it.demo }) Tag("Demo", false) }
-                        Dim("${hour(t.startedAt)} às ${hour(t.endedAt)} · ${num(t.km, 1)} km · ${duration(t.endedAt - t.startedAt)}")
+                        Dim("${hour(t.startedAt)} às ${hour(t.endedAt)} · ${num(t.km, 1)} km · ${duration(t.endedAt - t.startedAt)}" + if (many && t.car.isNotBlank()) " · ${t.car}" else "")
                     }
                     Tap(Ico.STAR, if (t.favorite) "Tirar dos favoritos" else "Favoritar", { g.store.editTrip(t.id) { it.copy(favorite = !it.favorite) } }, tint = if (t.favorite) c.accentText else c.dim.copy(alpha = 0.6f), fill = t.favorite)
                 }
@@ -141,12 +141,12 @@ fun TripScreen(meta: TripMeta, onShare: (TripMeta, Piece) -> Unit = { _, _ -> },
     }) {
         val p = pts
         if (p == null) { Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator(color = c.accent) }; return@Frame }
-        Dim("${TripLog.longDate(m.startedAt)}, das ${hour(m.startedAt)} às ${hour(m.endedAt)}", Modifier.padding(start = 6.dp, bottom = 10.dp))
+        Dim("${TripLog.longDate(m.startedAt)}, das ${hour(m.startedAt)} às ${hour(m.endedAt)}" + if (m.car.isNotBlank()) " · ${m.car}" else "", Modifier.padding(start = 6.dp, bottom = 10.dp))
         Choice(listOf(0, 1, 2), tab, { listOf("Mapa", "Gráficos", "Arrancada")[it] }, { tab = it }); note?.let { Text(it, Modifier.padding(top = 8.dp), color = c.accentText) }
         Spacer(Modifier.height(10.dp))
         when (tab) {
             0 -> {
-                val geo = remember(p) { p.filter { it.lat != null && it.lon != null } }
+                val geo = remember(p) { TripLog.legs(p).flatten() }
                 if (geo.size < 2) { Empty(Ico.MAP, "Sem GPS neste trajeto", "Libere a localização para desenhar o caminho"); return@Frame }
                 val gp = remember(geo) { geo.map { GeoPoint(it.lat!!, it.lon!!) } }
                 val lines = remember(geo, c) { speedLines(geo, m.topSpeed.toFloat(), c) }
@@ -161,7 +161,7 @@ fun TripScreen(meta: TripMeta, onShare: (TripMeta, Piece) -> Unit = { _, _ -> },
                 if (m.accel.isEmpty()) Empty(Ico.CLOCK, "Nenhuma arrancada", "Saindo do zero ou retomando, o PITDASH cronometra sozinho") else Panel {
                     m.accel.sortedBy { AccelTimer.keys.indexOf(it.key) }.forEach { a -> Row(Modifier.fillMaxWidth().padding(vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(AccelTimer.label(a.key), Modifier.weight(1f), color = c.dim); Text("${num(a.seconds, 2)} s", fontWeight = FontWeight.Bold, fontSize = 20.sp)
-                        if (g.store.state.collectAsState().value.profile.best[a.key]?.seconds == a.seconds) Box(Modifier.padding(start = 10.dp)) { Tag("Recorde", true) }
+                        if (g.store.state.collectAsState().value.profile.let { p -> p.garage.firstOrNull { it.id == m.carId } ?: p.main }.best[a.key]?.seconds == a.seconds) Box(Modifier.padding(start = 10.dp)) { Tag("Recorde", true) }
                     } }
                 }
             }
@@ -174,11 +174,11 @@ internal fun speedLines(p: List<TripPoint>, top: Float, c: GridColors): List<Map
     val out = ArrayList<MapLine>(); var bucket = -1; var cur = ArrayList<GeoPoint>()
     val lo = if (c.dark) Color(0xFF4C565E) else Color(0xFF8B949B)
     fun flush() { if (cur.size > 1) out += MapLine(cur, mix(lo, c.accent, bucket / 5f), 11f) }
-    for (x in p) {
+    for (leg in TripLog.legs(p)) { for (x in leg) {
         val b = ((x.speed ?: 0f) / top.coerceAtLeast(20f) * 5.99f).toInt().coerceIn(0, 5); val q = GeoPoint(x.lat!!, x.lon!!)
         if (b != bucket) { if (cur.isNotEmpty()) cur += q; flush(); cur = arrayListOf(q); bucket = b } else cur += q
-    }
-    flush(); return out
+    }; flush(); cur = ArrayList(); bucket = -1 }
+    return out
 }
 
 @Composable

@@ -64,6 +64,12 @@ object Geo {
         return Math.toDegrees(asin(sin(la) * sin(dec) + cos(la) * cos(dec) * cos(ha)))
     }
 
+    /**
+     * O GPS não andou de a até b: pulou. Acontece com a última posição guardada pelo aparelho, em túnel, garagem ou com o app parado.
+     * Ligar os dois pontos riscaria uma reta que ninguém dirigiu.
+     */
+    fun jump(a: GeoPoint, b: GeoPoint, dtMs: Long): Boolean { val d = distance(a, b); return d > 60 && d / (dtMs.coerceAtLeast(200) / 1000.0) > 90 || d > 150 && dtMs > 15_000 }
+
     /** Remove pontos redundantes (Douglas-Peucker iterativo). */
     fun simplify(path: List<GeoPoint>, tolM: Double): List<GeoPoint> {
         if (path.size < 3) return path

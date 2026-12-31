@@ -59,7 +59,7 @@ fun CardEditor(pageId: String, card: CardSpec, onClose: () -> Unit) {
                     NumBox("Máximo", card.max ?: def.max, def.decimals, Modifier.weight(1f)) { v -> if (v > (card.min ?: def.min)) set { it.copy(max = v) } }
                     NumBox("Alerta em", card.warn ?: def.warnFrom, def.decimals, Modifier.weight(1f)) { v -> set { it.copy(warn = v) } }
                 }
-                if (def.id == S.RPM) Dim("Sem valor aqui, o corte vem do seu carro: ${s.profile.car.redline} rpm")
+                if (def.id == S.RPM) Dim("Sem valor aqui, o corte vem do seu carro: ${s.car.info.redline} rpm")
             }
         }
         if (card.type == CardType.MAP) {
@@ -73,8 +73,8 @@ fun CardEditor(pageId: String, card: CardSpec, onClose: () -> Unit) {
             Choice(ShiftMode.entries, card.shift, { it.label }, { v -> set { it.copy(shift = v) } })
             Dim(card.shift.about)
             if (card.shift != ShiftMode.ECO) {
-                NumBox("Trocar em (rpm), com o pé no fundo", card.warn ?: (s.profile.car.redline - 250).toDouble(), 0) { v -> if (v in 1500.0..14000.0) set { it.copy(warn = v) } }
-                Dim("O corte do seu carro está em ${s.profile.car.redline} rpm. Muda em Piloto e amigos.")
+                NumBox("Trocar em (rpm), com o pé no fundo", card.warn ?: (s.car.info.redline - 250).toDouble(), 0) { v -> if (v in 1500.0..14000.0) set { it.copy(warn = v) } }
+                Dim("O corte do seu carro está em ${s.car.info.redline} rpm. Muda em Piloto e amigos.")
             }
         }
         if (card.type == CardType.CAMERA) {

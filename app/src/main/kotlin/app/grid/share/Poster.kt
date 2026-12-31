@@ -46,8 +46,9 @@ data class PosterSpec(
 class PosterData(trips: List<TripMeta>, val legs: List<List<TripPoint>>) {
     val sum = TripSum(trips)
     private val whole = legs.map { l -> l.filter { it.lat != null && it.lon != null } }.filter { it.size > 1 }
-    private val safe by lazy { TripLog.hideEnds(whole, HIDE_M) }
-    fun path(hide: Boolean) = if (hide) safe else whole
+    private val safe by lazy { TripLog.hideEnds(whole, HIDE_M).flatMap(TripLog::legs) }
+    private val shown by lazy { whole.flatMap(TripLog::legs) }
+    fun path(hide: Boolean) = if (hide) safe else shown
     fun has(p: Piece, hide: Boolean) = when (p) { Piece.MAP, Piece.ROUTE -> path(hide).isNotEmpty(); Piece.CHART -> legs.any { it.size > 1 }; Piece.ACCEL -> sum.accel.isNotEmpty(); else -> true }
     fun has(c: ChartOf) = legs.any { l -> l.count { c.get(it) != null } > 1 }
     fun value(i: ShareInfo): Pair<String, String>? = when (i) {

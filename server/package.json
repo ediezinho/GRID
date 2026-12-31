@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "wrangler dev",
     "check": "wrangler types && tsc",
+    "test": "node test/api.mjs",
     "deploy": "wrangler deploy"
   },
   "devDependencies": {

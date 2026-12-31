@@ -25,6 +25,7 @@ import app.grid.core.geo.Geo
 import app.grid.core.model.CardSpec
 import app.grid.core.model.CardType
 import app.grid.core.model.Viz
+import app.grid.core.model.car
 import app.grid.core.obd.*
 import app.grid.core.race.RacePhase
 import app.grid.core.telemetry.AccelTimer
@@ -216,7 +217,7 @@ private fun AccelCard(accent: Color) {
         val keys = listOf("0-100", "0-60", "60-100", "80-120", "201m", "402m").take(n)
         Column(Modifier.fillMaxSize()) {
             keys.forEachIndexed { i, k ->
-                val m = marks[k]; val best = state.profile.best[k]?.seconds
+                val m = marks[k]; val best = state.car.best[k]?.seconds
                 Row(Modifier.fillMaxWidth().weight(1f), verticalAlignment = Alignment.CenterVertically) {
                     Text(AccelTimer.label(k), Modifier.weight(1f), color = c.dim, fontSize = 14.sp, maxLines = 1)
                     val live = k == "0-100" && run != null && m == null

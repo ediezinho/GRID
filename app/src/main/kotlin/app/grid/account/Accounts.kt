@@ -1,0 +1,204 @@
+package app.grid.account
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.os.Build
+import android.util.Log
+import app.grid.BuildConfig
+import app.grid.core.model.*
+import app.grid.core.telemetry.AccelResult
+import app.grid.data.GridJson
+import app.grid.data.Store
+import app.grid.data.writeAtomic
+import app.grid.share.CardArt
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
+
+/** Conta neste aparelho. Fica num arquivo à parte, fora do backup: a chave não deve sair daqui. */
+@Serializable data class Session(val token: String, val id: String, val username: String? = null, val public: Boolean = false, /** Quando a foto daqui foi enviada; -1 é foto nova esperando envio. */ val photoAt: Long = 0, val card: String = "", val cardAt: Long = 0,
+    /** Perfil na última vez em que o aparelho e a conta ficaram iguais: mostra de que lado veio cada mudança. */ val base: CloudProfile? = null)
+/** Jeitos de entrar que o servidor tem ligados. */
+@Serializable data class AuthOptions(val google: String? = null, val email: Boolean = false, val phone: Boolean = false) { val any get() = google != null || email || phone }
+@Serializable data class CloudProfile(val name: String = "", val cars: List<GarageCar> = emptyList(), val removed: Set<String> = emptySet(), val topSpeed: Double = 0.0, val best: Map<String, AccelResult> = emptyMap(), val totalKm: Double = 0.0, val level: Int = 1)
+@Serializable data class UserView(val id: String, val username: String? = null, val public: Boolean = false, val photo: Long? = null, val card: Long? = null, val profile: CloudProfile = CloudProfile())
+@Serializable private data class LoginReply(val token: String, val isNew: Boolean, val user: UserView)
+@Serializable private data class CodeReply(val id: String)
+@Serializable private data class NameReply(val username: String, val free: Boolean)
+@Serializable private data class FileReply(val at: Long)
+@Serializable data class PublicCard(val profile: DriverProfile, val photo: String? = null)
+
+/** Mensagem pronta para mostrar à pessoa. */
+class AccountError(message: String, val status: Int = 0) : Exception(message)
+
+/** Conversa com o servidor. Nos testes, outra classe responde no lugar dele. */
+open class Wire(private val base: String = BuildConfig.SITE) {
+    open fun send(method: String, path: String, token: String?, body: ByteArray?, type: String): Pair<Int, ByteArray> {
+        val c = URL(base + path).openConnection() as HttpURLConnection
+        try {
+            c.requestMethod = method; c.connectTimeout = 10_000; c.readTimeout = 20_000; c.instanceFollowRedirects = false
+            c.setRequestProperty("User-Agent", "PITDASH-Android/${BuildConfig.VERSION_NAME}"); if (token != null) c.setRequestProperty("Authorization", "Bearer $token")
+            if (body != null) { c.doOutput = true; c.setRequestProperty("Content-Type", type); c.setFixedLengthStreamingMode(body.size); c.outputStream.use { it.write(body) } }
+            val code = c.responseCode; val s = if (code < 400) c.inputStream else c.errorStream
+            return code to (s?.use { i -> val o = ByteArrayOutputStream(); val b = ByteArray(16_384); while (o.size() < 2_000_000) { val n = i.read(b); if (n < 0) break; o.write(b, 0, n) }; o.toByteArray() } ?: ByteArray(0))
+        } finally { c.disconnect() }
+    }
+}
+
+/**
+ * Conta do piloto: entrar, foto, perfil na nuvem e o link do card. O app não depende de nada daqui para funcionar no carro,
+ * então toda falha vira mensagem e o que é local continua valendo.
+ */
+class Accounts(private val ctx: Context, private val store: Store, private val scope: CoroutineScope, private val wire: Wire = Wire()) {
+    private val file = File(ctx.noBackupFilesDir, "account.json")
+    private val photoFile = File(ctx.filesDir, "photo.jpg")
+    private val _session = MutableStateFlow(runCatching { GridJson.decodeFromString<Session>(file.readText()) }.getOrNull())
+    val session: StateFlow<Session?> = _session.asStateFlow()
+    private val _photo = MutableStateFlow<Bitmap?>(null)
+    /** Foto do piloto. Funciona sem conta. */
+    val photo: StateFlow<Bitmap?> = _photo.asStateFlow()
+    val options = MutableStateFlow<AuthOptions?>(null)
+    private val busy = Mutex()
+
+    init { scope.launch(Dispatchers.IO) { if (photoFile.exists()) _photo.value = BitmapFactory.decodeFile(photoFile.path) } }
+
+    private fun keep(s: Session?) { _session.value = s; runCatching { if (s == null) file.delete() else file.writeAtomic(GridJson.encodeToString(s)) }.onFailure { Log.e("PITDASH", "conta", it) } }
+
+    // ---- rede ----
+    private suspend fun raw(method: String, path: String, body: ByteArray? = null, type: String = "application/json", auth: Boolean = true): ByteArray = withContext(Dispatchers.IO) {
+        val token = if (auth) _session.value?.token ?: throw AccountError("Entre na sua conta", 401) else null
+        val (code, b) = try { wire.send(method, "/v1/$path", token, body, type) } catch (e: IOException) { throw AccountError("Sem internet agora. Tente de novo") }
+        if (code in 200..299) return@withContext b
+        // A conta saiu em outro lugar ou foi apagada: o aparelho volta a funcionar sem ela.
+        if (code == 401 && auth && _session.value?.token == token) keep(null)
+        throw AccountError(runCatching { (GridJson.parseToJsonElement(b.decodeToString()).jsonObject["error"] as JsonPrimitive).content }.getOrDefault("O servidor não respondeu. Tente de novo"), code)
+    }
+    private suspend inline fun <reified T> call(method: String, path: String, body: Map<String, String?>? = null, auth: Boolean = true): T =
+        read(raw(method, path, body?.let { m -> GridJson.encodeToString(JsonObject(m.mapValues { JsonPrimitive(it.value) })).encodeToByteArray() }, auth = auth))
+    private inline fun <reified T> read(b: ByteArray): T = try { GridJson.decodeFromString<T>(b.decodeToString()) } catch (e: IllegalArgumentException) { throw AccountError("O servidor respondeu algo inesperado. Atualize o app") }
+
+    // ---- entrar ----
+    suspend fun loadOptions(): AuthOptions = call<AuthOptions>("GET", "auth/options", auth = false).also { options.value = it }
+    suspend fun askCode(phone: Boolean, to: String): String = call<CodeReply>("POST", "auth/code", mapOf("kind" to if (phone) "phone" else "email", "to" to to), false).id
+    suspend fun enter(codeId: String, code: String) = enter(call("POST", "auth/verify", mapOf("id" to codeId, "code" to code, "device" to device), false))
+    suspend fun enterGoogle(idToken: String) = enter(call("POST", "auth/google", mapOf("idToken" to idToken, "device" to device), false))
+    private val device get() = "${Build.MANUFACTURER} ${Build.MODEL}".take(60)
+
+    /** Devolve se a conta acabou de nascer. */
+    private suspend fun enter(r: LoginReply): Boolean {
+        keep(Session(r.token, r.user.id))
+        store.update { s -> Garage.merge(s, r.user.driver(), r.user.profile.removed, fresh = !r.isNew).let { it.copy(profile = it.profile.copy(username = r.user.username.orEmpty())) } }
+        // Já entrou: se o resto falhar agora, a próxima abertura termina.
+        runCatching { sync() }.onFailure { if (it is CancellationException) throw it; Log.w("PITDASH", "primeira cópia da conta", it) }
+        return r.isNew
+    }
+
+    private fun UserView.driver() = profile.driver(id)
+    private fun CloudProfile.driver(id: String = "") = DriverProfile(id, name, topSpeed = topSpeed, best = best, totalKm = totalKm, cars = cars)
+    private fun took(u: UserView) { val s = _session.value ?: return; keep(s.copy(username = u.username, public = u.public)); if (store.state.value.profile.username != u.username.orEmpty()) store.update { it.copy(profile = it.profile.copy(username = u.username.orEmpty())) } }
+
+    suspend fun isFree(username: String): Boolean = call<NameReply>("GET", "names/" + java.net.URLEncoder.encode(username, "UTF-8")).free
+    suspend fun setUsername(username: String) = took(call("PUT", "me", mapOf("username" to username)))
+    suspend fun setPublic(on: Boolean) = took(read(raw("PUT", "me", """{"public":$on}""".encodeToByteArray())))
+    suspend fun leave() { runCatching { raw("POST", "auth/logout") }.onFailure { if (it is CancellationException) throw it }; forget() }
+    suspend fun erase() { raw("DELETE", "me"); forget() }
+    private fun forget() { keep(null); store.update { it.copy(profile = it.profile.copy(username = "")) } }
+
+    // ---- perfil ----
+    private fun mine(s: AppState): CloudProfile = CloudProfile(s.profile.name.take(30), s.profile.cars, s.removedCars, s.profile.topSpeed, s.profile.best, s.profile.totalKm, level(s))
+    fun level(s: AppState) = Level.of(s.profile.totalKm, s.profile.best.size, store.runs.value.count { it.driver == s.profile.name.ifBlank { "Eu" } }).number
+
+    /** Junta o que está aqui com o que está na conta e devolve o resultado para ela. */
+    suspend fun sync(): Unit = busy.withLock {
+        val me = call<UserView>("GET", "me"); took(me)
+        store.update { Garage.merge(it, me.driver(), me.profile.removed, fresh = false, base = _session.value?.base?.driver()) }
+        val now = mine(store.state.value)
+        if (now != me.profile) raw("PUT", "me", """{"profile":${GridJson.encodeToString(now)}}""".encodeToByteArray())
+        keep(_session.value?.copy(base = now))
+        val s = _session.value ?: return@withLock; val away = me.photo ?: 0
+        when {
+            s.photoAt < 0 -> sendPhoto()
+            away > s.photoAt -> { save(raw("GET", "me/photo")); keep(_session.value?.copy(photoAt = away)) }
+            away == 0L && s.photoAt == 0L && photoFile.exists() -> sendPhoto()
+            // Tirada em outro aparelho.
+            away == 0L && s.photoAt > 0 -> { photoFile.delete(); _photo.value = null; keep(_session.value?.copy(photoAt = 0, card = "")) }
+        }
+    }
+    /** Ao abrir, ao sair e depois de editar. Em silêncio: sem internet, fica para a próxima. */
+    fun syncSoon() { if (_session.value != null) scope.launch { runCatching { sync(); if (_session.value?.public == true) sendCard() }.onFailure { if (it is CancellationException) throw it; Log.d("PITDASH", "conta: ${it.message}") } } }
+
+    // ---- foto ----
+    suspend fun setPhoto(b: Bitmap) {
+        withContext(Dispatchers.IO) { save(CardArt.jpeg(if (b.width == 512 && b.height == 512) b else Bitmap.createScaledBitmap(b, 512, 512, true), 120_000)) }
+        _session.value?.let { keep(it.copy(photoAt = -1)) }; if (_session.value != null) runCatching { sendPhoto() }.onFailure { if (it is CancellationException) throw it }
+        syncSoon()
+    }
+    suspend fun clearPhoto() {
+        // A imagem do card é apagada junto no servidor, porque mostra a foto. Outra sobe no próximo envio.
+        if (_session.value != null) { raw("DELETE", "me/photo"); keep(_session.value?.copy(photoAt = 0, card = "")) }
+        photoFile.delete(); _photo.value = null; syncSoon()
+    }
+    private fun save(jpeg: ByteArray) { val b = BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size) ?: return; val t = File(photoFile.path + ".tmp"); t.writeBytes(jpeg); if (!t.renameTo(photoFile)) { photoFile.delete(); t.renameTo(photoFile) }; _photo.value = b }
+    private suspend fun sendPhoto() { val b = withContext(Dispatchers.IO) { photoFile.readBytes() }; val r = read<FileReply>(raw("PUT", "me/photo", b, "image/jpeg")); keep(_session.value?.copy(photoAt = r.at)) }
+
+    // ---- card ----
+    private val art by lazy { CardArt(ctx) }
+    fun drawCard(): Bitmap { val s = store.state.value; return art.draw(s.profile, s.profile.main, level(s), s.accent.toInt(), _photo.value) }
+    /** Só manda a imagem quando ela mudou. */
+    private suspend fun sendCard() {
+        val s = store.state.value; val c = s.profile.main; val key = listOf(s.profile.name, s.profile.username, c.info, c.topSpeed.toInt(), c.best["0-100"]?.seconds, (c.km / 10).toInt(), level(s), s.accent, _session.value?.photoAt, _photo.value != null).hashCode().toString()
+        if (_session.value?.card == key) return
+        val b = withContext(Dispatchers.Default) { CardArt.jpeg(drawCard(), 250_000) }
+        val r = read<FileReply>(raw("PUT", "me/card", b, "image/jpeg")); keep(_session.value?.copy(card = key, cardAt = r.at))
+    }
+    /** Abre o card para quem tiver o link e devolve o endereço. O fim muda junto com a imagem, para o WhatsApp não mostrar uma prévia velha. */
+    suspend fun link(): String {
+        sync(); sendCard(); if (_session.value?.public != true) setPublic(true)
+        val s = _session.value ?: throw AccountError("Entre na sua conta", 401)
+        return "${BuildConfig.SITE}/p/${s.username ?: throw AccountError("Escolha um nome de usuário primeiro")}?c=${(s.cardAt / 1000 % 1_679_616).toString(36)}"
+    }
+
+    // ---- amigos ----
+    suspend fun find(username: String): PublicCard = call("GET", "p/" + java.net.URLEncoder.encode(username, "UTF-8"), auth = false)
+    fun befriend(f: PublicCard) = store.update { s -> if (f.profile.id == _session.value?.id) s else s.copy(friends = s.friends.filterNot { it.profile.id == f.profile.id || it.profile.username.isNotEmpty() && it.profile.username == f.profile.username } + Friend(f.profile, System.currentTimeMillis(), f.photo)) }
+    /** Tempos e carros novos de quem entrou pela conta. Amigos por arquivo ficam como estão. */
+    fun refreshFriends() = scope.launch {
+        for (f in store.state.value.friends.filter { it.profile.username.isNotEmpty() }.take(50)) {
+            val n = try { find(f.profile.username) } catch (e: AccountError) { if (e.status == 404) continue else return@launch }
+            store.update { s -> s.copy(friends = s.friends.map { if (it.profile.id == n.profile.id) it.copy(profile = n.profile, photo = n.photo) else it }) }
+        }
+    }
+
+    private val faces = android.util.LruCache<String, Bitmap>(24)
+    suspend fun face(url: String): Bitmap? {
+        faces[url]?.let { return it }
+        // Só o nosso servidor: o endereço pode ter vindo de um arquivo mandado por outra pessoa.
+        if (!url.startsWith(BuildConfig.SITE + "/v1/p/")) return null
+        return withContext(Dispatchers.IO) {
+            val f = File(ctx.cacheDir, "faces/" + url.hashCode().toUInt().toString(36) + ".jpg")
+            runCatching { val b = if (f.exists()) f.readBytes() else raw("GET", url.removePrefix(BuildConfig.SITE + "/v1/"), auth = false).also { f.parentFile?.mkdirs(); f.writeBytes(it) }; BitmapFactory.decodeByteArray(b, 0, b.size)?.also { faces.put(url, it) } }.getOrNull()
+        }
+    }
+
+    companion object {
+        /** pitdash.app/p/usuario ou pitdash://p/usuario. */
+        fun usernameIn(u: android.net.Uri): String? {
+            val web = u.scheme == "https" && (u.host == "pitdash.app" || u.host == "www.pitdash.app") && u.pathSegments.size == 2 && u.pathSegments[0] == "p"
+            val own = u.scheme == "pitdash" && u.host == "p" && u.pathSegments.size == 1
+            return (if (web || own) u.lastPathSegment else null)?.lowercase()?.takeIf { Regex("[a-z0-9._]{3,20}").matches(it) }
+        }
+    }
+}

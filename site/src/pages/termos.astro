@@ -1,0 +1,34 @@
+---
+import "../styles/texto.css";
+import Base from "../layouts/Base.astro";
+import { GITHUB } from "../config";
+---
+<Base titulo="Termos de uso | PITDASH" resumo="As regras para usar o PITDASH: uso no trânsito, conta, card de piloto, o que não pode e o que o app não garante." migalhas={[["Termos de uso", "/termos"]]} datas={["2026-12-31", "2026-12-31"]}>
+  <article class="leitura"><div class="wrap">
+    <h1>Termos de uso</h1><p class="lead">O PITDASH é grátis e feito para acompanhar o seu carro com segurança. Estas são as regras.</p><time datetime="2026-12-31">Em vigor desde 31 de dezembro de 2026</time>
+    <div class="prosa solta">
+      <h2>Quem dirige é você</h2>
+      <p>Configure o app com o carro parado e respeite as leis de trânsito. Disputas de tempo, arrancadas e testes de velocidade são para autódromos e lugares fechados e autorizados. Correr em via pública é crime e coloca pessoas em risco.</p>
+      <h2>Sua conta</h2>
+      <ul>
+        <li>A conta é opcional. O painel, os trajetos e a garagem funcionam sem ela.</li>
+        <li>Para criar uma conta você precisa ter 18 anos ou mais.</li>
+        <li>Use um e-mail, um telefone ou uma conta Google que seja seu e não passe para ninguém os códigos que enviamos.</li>
+        <li>Você pode sair ou apagar a conta quando quiser, em Piloto e amigos, no botão Editar perfil.</li>
+      </ul>
+      <h2>Seu card de piloto</h2>
+      <p>O nome, a foto e os dados dos seus carros continuam sendo seus. Ao enviar o link do card, você autoriza o PITDASH a mostrar esse conteúdo a quem tiver o link. Essa autorização acaba quando você fecha o card ou apaga a conta. Cópias que outras pessoas já salvaram, e a prévia que ficou em conversas, não estão no nosso controle.</p>
+      <h2>O que não pode</h2>
+      <ul>
+        <li>Usar foto ou nome de outra pessoa sem autorização, ou se passar por alguém.</li>
+        <li>Publicar conteúdo ilegal, ofensivo ou de nudez.</li>
+        <li>Tentar entrar na conta de outra pessoa, derrubar o serviço ou coletar dados em massa.</li>
+      </ul>
+      <p>Podemos fechar cards e contas que quebrem estas regras.</p>
+      <h2>O que o app não garante</h2>
+      <p>Velocidade, consumo, potência e tempos são estimativas feitas com os sensores do carro e do aparelho, e podem ter erro. Os códigos de falha ajudam a conversar com o mecânico, mas não substituem um diagnóstico. O app é oferecido como está, sem promessa de funcionar em todo carro, leitor ou aparelho, e os serviços pela internet podem ficar fora do ar. Nada aqui tira direitos que a lei brasileira garante a você.</p>
+      <h2>Mudanças e contato</h2>
+      <p>Se estes termos mudarem, a data no começo da página muda junto. O uso dos seus dados está em <a href="/privacidade">Privacidade</a>. Dúvidas: <a href={`${GITHUB}/issues`} rel="noopener">fale com a gente no GitHub</a>. As mensagens lá são públicas.</p>
+    </div>
+  </div></article>
+</Base>

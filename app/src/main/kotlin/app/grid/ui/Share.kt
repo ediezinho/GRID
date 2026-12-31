@@ -63,7 +63,8 @@ fun ShareScreen(trips: List<TripMeta>, first: Piece = Piece.MAP, onBack: () -> U
 
     val one = trips.singleOrNull(); val at = trips.first().startedAt
     var title by remember { mutableStateOf(one?.title() ?: TripLog.longDate(at)) }
-    val subtitle = listOfNotNull(TripLog.longDate(at).takeIf { look.showDate && one != null }, state.profile.car.title.takeIf { look.showCar }, "demo".takeIf { trips.all { it.demo } }).joinToString("  ·  ")
+    val carName = trips.map { it.car }.filter { it.isNotBlank() }.distinct().ifEmpty { listOf(state.profile.car.title) }.joinToString(" e ")
+    val subtitle = listOfNotNull(TripLog.longDate(at).takeIf { look.showDate && one != null }, carName.takeIf { look.showCar }, "demo".takeIf { trips.all { it.demo } }).joinToString("  ·  ")
     val start = remember { if (d.has(first, look.hideEnds)) first else listOf(Piece.MAP, Piece.CHART, Piece.ACCEL).firstOrNull { d.has(it, look.hideEnds) } }
     var spec by remember { mutableStateOf(PosterSpec(pieces = setOfNotNull(Piece.LOGO, Piece.TITLE, Piece.STATS, start), accent = c.accent.toArgb()).let { spec0?.invoke(it) ?: it }) }
     val full = spec.copy(format = look.format, infos = look.infos, hideEnds = look.hideEnds, title = title, subtitle = subtitle)
@@ -149,7 +150,7 @@ fun ShareScreen(trips: List<TripMeta>, first: Piece = Piece.MAP, onBack: () -> U
                         Field("Título", title, { title = it.take(70) })
                         Dim("Informações"); Checks(ShareInfo.entries.filter { d.value(it) != null && (it != ShareInfo.COUNT || trips.size > 1) }, look.infos.toSet(), { it.label }) { i -> keep { l -> l.copy(infos = if (i in l.infos) l.infos - i else (l.infos + i).sortedBy { it.ordinal }) } }
                         if (one != null) Toggle("Data", null, look.showDate) { x -> keep { it.copy(showDate = x) } }
-                        Toggle("Carro", state.profile.car.title, look.showCar) { x -> keep { it.copy(showCar = x) } }
+                        Toggle("Carro", carName, look.showCar) { x -> keep { it.copy(showCar = x) } }
                     }
                 }
             }

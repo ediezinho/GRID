@@ -63,18 +63,19 @@ class Store(context: Context, private val scope: CoroutineScope) {
         val s = runCatching { GridJson.decodeFromString<AppState>(stateFile.readText()) }
             .onFailure { if (stateFile.exists()) { Log.e("PITDASH", "estado ilegível, guardado como .bad", it); stateFile.copyTo(File(dir, "state.bad.json"), true) } }
             .getOrNull() ?: AppState()
-        return s.copy(
+        // Quem já usava o app não passa pela apresentação de primeira vez.
+        return Garage.migrate(s.copy(onboarded = s.onboarded || stateFile.exists(),
             profile = if (s.profile.id.isEmpty()) s.profile.copy(id = newId()) else s.profile,
             pages = s.pages.ifEmpty { Defaults.pages() },
             presets = s.presets.ifEmpty { Defaults.presets() }.let { l -> if (s.presetsRev < 1 && l.none { it.id == "f_cockpit" }) l + Defaults.cockpit() else l }, presetsRev = 1,
-        )
+        ), ::newId)
     }
 
     private fun save(s: AppState) = runCatching { stateFile.writeAtomic(GridJson.encodeToString(s)) }.onFailure { Log.e("PITDASH", "falha ao salvar", it) }
     fun flush() { save(_state.value) }
 
     fun update(f: (AppState) -> AppState) {
-        _state.update(f)
+        _state.update { Garage.settle(f(it)) }
         Sensors.setCustom(_state.value.customPids)
     }
 
@@ -100,12 +101,15 @@ class Store(context: Context, private val scope: CoroutineScope) {
     // ---- recordes ----
     /** Devolve true se foi recorde. */
     fun recordAccel(r: AccelResult): Boolean {
-        val old = _state.value.profile.best[r.key]
+        val old = _state.value.car.best[r.key]
         if (old != null && old.seconds <= r.seconds) return false
-        update { it.copy(profile = it.profile.copy(best = it.profile.best + (r.key to r))) }
+        val mark = mapOf(r.key to r)
+        update { s -> Garage.edit(s, s.car.id) { it.copy(best = Garage.faster(it.best, mark)) }.let { it.copy(profile = it.profile.copy(best = Garage.faster(it.profile.best, mark))) } }
         return true
     }
-    fun recordTop(v: Double) { if (v > _state.value.profile.topSpeed + 0.5) update { it.copy(profile = it.profile.copy(topSpeed = v)) } }
+    fun recordTop(v: Double) { if (v > _state.value.car.topSpeed + 0.5) update { s -> Garage.edit(s, s.car.id) { it.copy(topSpeed = v) }.let { it.copy(profile = it.profile.copy(topSpeed = maxOf(it.profile.topSpeed, v))) } } }
+    /** Soma o que foi rodado no carro certo e no total do piloto. */
+    fun drove(carId: String, km: Double, liters: Double) = update { s -> Garage.edit(s, carId) { it.copy(km = it.km + km, litersSinceFill = it.litersSinceFill + liters) }.let { it.copy(profile = it.profile.copy(totalKm = it.profile.totalKm + km)) } }
 
     // ---- percursos ----
     fun saveRoute(r: Route) { routes.update { l -> (listOf(r) + l.filterNot { it.id == r.id }) }; io { File(routesDir, "${safe(r.id)}.json").writeAtomic(GridJson.encodeToString(r)) } }
@@ -147,7 +151,7 @@ class Store(context: Context, private val scope: CoroutineScope) {
             val h = p.last().t / 3_600_000.0
             runCatching {
                 File(tripsDir, "$id.json").writeAtomic(GridJson.encodeToString(TripMeta(id, start, start + p.last().t, km, lit,
-                    lit * _state.value.fuelPrice, p.maxOf { it.speed ?: 0f }.toDouble(), if (h > 0) km / h else 0.0, demo = id.startsWith("demo"))))
+                    lit * _state.value.fuelPrice, p.maxOf { it.speed ?: 0f }.toDouble(), if (h > 0) km / h else 0.0, demo = id.startsWith("demo"), car = _state.value.car.info.title, carId = _state.value.car.id)))
             }
         }
     }
@@ -156,8 +160,10 @@ class Store(context: Context, private val scope: CoroutineScope) {
     private fun io(f: () -> Unit) { scope.launch(Dispatchers.IO) { runCatching(f).onFailure { Log.e("PITDASH", "disco", it) } } }
 
     // ---- compartilhar ----
-    fun exportProfile() = GridJson.encodeToString(ShareFile(from = _state.value.profile))
-    fun exportRoute(r: Route) = GridJson.encodeToString(ShareFile(from = _state.value.profile, route = r, runs = runs.value.filter { it.routeId == r.id }.take(20)))
+    /** O que vai para outra pessoa: só os carros próprios, sem anotações. */
+    private fun shareable() = _state.value.profile.let { p -> p.copy(cars = p.garage.filter { it.mine }.map { it.copy(note = "", litersSinceFill = 0.0) }) }
+    fun exportProfile() = GridJson.encodeToString(ShareFile(from = shareable()))
+    fun exportRoute(r: Route) = GridJson.encodeToString(ShareFile(from = shareable(), route = r, runs = runs.value.filter { it.routeId == r.id }.take(20)))
 
     /** Importa um arquivo do PITDASH (.pitdash, ou .grid de versões antigas). O conteúdo vem de fora: valida tamanho e formato antes de guardar. */
     fun import(text: String, alerts: Alerts? = null): String {
@@ -165,9 +171,9 @@ class Store(context: Context, private val scope: CoroutineScope) {
         val f = runCatching { GridJson.decodeFromString<ShareFile>(text) }.getOrElse { throw IllegalArgumentException("Este arquivo não é do PITDASH") }
         val name = f.from.name.ifBlank { "Piloto" }.take(40)
         val me = _state.value.profile; val friend = f.from.id != me.id
-        if (friend && me.id.isNotEmpty() && _state.value.friends.none { it.profile.id == f.from.id }) alerts?.post(AlertKind.FRIEND, "$name entrou na sua lista", "${f.from.car.title.take(60)}. Compare seus tempos em Piloto e amigos.")
+        if (friend && me.id.isNotEmpty() && _state.value.friends.none { it.profile.id == f.from.id }) alerts?.post(AlertKind.FRIEND, "$name entrou na sua lista", "${f.from.main.info.title.take(60)}. Compare seus tempos em Piloto e amigos.")
         if (friend) update { s ->
-            s.copy(friends = s.friends.filterNot { it.profile.id == f.from.id } + Friend(f.from.copy(name = name), System.currentTimeMillis()))
+            s.copy(friends = s.friends.filterNot { it.profile.id == f.from.id } + Friend(f.from.copy(name = name, cars = f.from.cars.take(40)), System.currentTimeMillis()))
         }
         val r = f.route ?: return "$name agora está nos seus amigos"
         require(r.points.size in 2..20_000 && r.points.all { it.lat in -90.0..90.0 && it.lon in -180.0..180.0 }) { "Percurso inválido" }

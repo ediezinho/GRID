@@ -1,0 +1,8 @@
+[{
+  "relation": ["delegate_permission/common.handle_all_urls"],
+  "target": {
+    "namespace": "android_app",
+    "package_name": "app.grid.drive",
+    "sha256_cert_fingerprints": ["43:49:B7:38:0B:A5:77:0E:F0:43:FC:36:C6:15:67:14:29:E0:2C:DC:C7:96:89:CA:82:B9:F3:47:A4:97:4A:1E"]
+  }
+}]

@@ -15,6 +15,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
 import app.grid.core.model.CardSpec
+import app.grid.core.model.car
 import app.grid.core.obd.S
 import app.grid.core.obd.Sensors
 import app.grid.core.telemetry.ShiftAdvice
@@ -47,7 +48,7 @@ internal fun ShiftCard(card: CardSpec, w: Dp, h: Dp) {
     val g = LocalGraph.current; val c = LocalColors.current
     val rpm = rememberLive(Sensors[S.RPM]!!, CardSpec("s", sensor = S.RPM))
     for (id in listOf(S.SPEED, S.THROTTLE)) DisposableEffect(id) { g.drive.show(id); onDispose { g.drive.hide(id) } }
-    val redline = g.store.state.collectAsState().value.profile.car.redline
+    val redline = g.store.state.collectAsState().value.car.info.redline
     val st by produceState(ShiftState(), card.shift, card.warn, redline) {
         val adv = ShiftAdvisor(); val t = g.drive.telemetry
         while (true) { val now = g.drive.now(); value = adv.update(now, t.fresh(S.RPM, now), t.fresh(S.V, now), t.fresh(S.THROTTLE, now, 6000), redline, card.shift, card.warn); delay(60) }

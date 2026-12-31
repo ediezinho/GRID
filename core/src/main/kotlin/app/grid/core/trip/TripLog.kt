@@ -92,6 +92,17 @@ object TripLog {
         }
     }
 
+    /** Separa o caminho onde o GPS pulou, para o mapa não ligar os dois lados com uma reta. */
+    fun legs(p: List<TripPoint>): List<List<TripPoint>> {
+        val out = ArrayList<ArrayList<TripPoint>>()
+        for (x in p) {
+            if (x.lat == null || x.lon == null) continue
+            val l = out.lastOrNull()?.last()
+            if (l == null || Geo.jump(GeoPoint(l.lat!!, l.lon!!), GeoPoint(x.lat, x.lon), (x.t - l.t).toLong())) out += arrayListOf(x) else out.last() += x
+        }
+        return out.filter { it.size > 1 }
+    }
+
     /**
      * Some com tudo perto da saída e da chegada, para uma imagem pública não mostrar onde a pessoa mora. A distância é em linha reta e vale para as pontas
      * de todos os trajetos. O caminho volta em trechos separados: ligar os dois lados do que sumiu apontaria para lá.
