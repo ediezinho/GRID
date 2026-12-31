@@ -146,10 +146,10 @@ if (doacao) {
       let ok = true;
       try { await navigator.clipboard.writeText(b.dataset.codigo!); }
       catch { const campo = b.parentElement!.querySelector<HTMLInputElement>(".codigo")!; campo.focus(); campo.select(); ok = document.execCommand("copy"); }
-      texto.textContent = ok ? "Código copiado" : "Selecione e copie abaixo";
+      texto.textContent = ok ? "Copiado. Cole no banco" : "Selecione e copie abaixo";
       aviso.textContent = ok ? "Código Pix copiado. Cole no app do seu banco." : "";
       clearTimeout(volta);
-      volta = window.setTimeout(() => (texto.textContent = antes), 2600);
+      volta = window.setTimeout(() => (texto.textContent = antes), 6000);
     });
   });
 }
