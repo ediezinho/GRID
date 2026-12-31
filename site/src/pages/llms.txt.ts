@@ -1,6 +1,6 @@
 import type { APIRoute } from "astro";
 import { getCollection } from "astro:content";
-import { APK, GITHUB, RESUMO } from "../config";
+import { APK, EMAIL, GITHUB, RESUMO } from "../config";
 /** Índice do site para assistentes de IA, no formato de llmstxt.org. */
 export const GET: APIRoute = async ({ site }) => {
   const u = (p: string) => new URL(p, site).href; const l = (await getCollection("artigos")).sort((a, b) => a.id.localeCompare(b.id));
@@ -26,6 +26,7 @@ ${l.map((a) => `- [${a.data.titulo}](${u(`/artigos/${a.id}.md`)}): ${a.data.resu
 - [Termos de uso](${u("/termos")}): regras de uso, conta e card de piloto
 - [Download](${APK}): versão mais nova do APK
 - [Código e problemas](${GITHUB})
+- Contato: ${EMAIL}
 
 ## Opcional
 

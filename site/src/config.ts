@@ -14,6 +14,8 @@ export const PIX = "00020101021126580014br.gov.bcb.pix013682327473-e5d6-4d9b-b3a
 export const GTM = "GTM-PGV43JV8";
 /** Projeto do Microsoft Clarity. Só carrega para quem aceita os cookies. */
 export const CLARITY = "101ifp0jkda";
+/** Contato público. A Cloudflare encaminha para a caixa de quem cuida do projeto. */
+export const EMAIL = "contato@pitdash.app";
 export const NOME = "PITDASH";
 /** Quem assina os artigos. A apresentação fica em /sobre. */
 export const AUTOR = {

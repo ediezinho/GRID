@@ -1,7 +1,7 @@
 ---
 import "../styles/texto.css";
 import Base from "../layouts/Base.astro";
-import { GITHUB } from "../config";
+import { EMAIL } from "../config";
 ---
 <Base titulo="Termos de uso | PITDASH" resumo="As regras para usar o PITDASH: uso no trânsito, conta, card de piloto, o que não pode e o que o app não garante." migalhas={[["Termos de uso", "/termos"]]} datas={["2026-12-31", "2026-12-31"]}>
   <article class="leitura"><div class="wrap">
@@ -28,7 +28,7 @@ import { GITHUB } from "../config";
       <h2>O que o app não garante</h2>
       <p>Velocidade, consumo, potência e tempos são estimativas feitas com os sensores do carro e do aparelho, e podem ter erro. Os códigos de falha ajudam a conversar com o mecânico, mas não substituem um diagnóstico. O app é oferecido como está, sem promessa de funcionar em todo carro, leitor ou aparelho, e os serviços pela internet podem ficar fora do ar. Nada aqui tira direitos que a lei brasileira garante a você.</p>
       <h2>Mudanças e contato</h2>
-      <p>Se estes termos mudarem, a data no começo da página muda junto. O uso dos seus dados está em <a href="/privacidade">Privacidade</a>. Dúvidas: <a href={`${GITHUB}/issues`} rel="noopener">fale com a gente no GitHub</a>. As mensagens lá são públicas.</p>
+      <p>Se estes termos mudarem, a data no começo da página muda junto. O uso dos seus dados está em <a href="/privacidade">Privacidade</a>. Dúvidas ou denúncia de um card: <a href={`mailto:${EMAIL}`}>{EMAIL}</a>.</p>
     </div>
   </div></article>
 </Base>

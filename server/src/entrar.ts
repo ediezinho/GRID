@@ -50,7 +50,7 @@ export async function pede(env: Vars, req: Request, body: { kind?: unknown; to?:
   const r = kind === "phone" ? await twilio(env, "Verifications", { To: sub, Channel: "sms", Locale: "pt-BR" }) : await fetch(env.MAIL_URL ?? "https://api.resend.com/emails", {
     method: "POST", headers: { authorization: `Bearer ${env.RESEND_API_KEY}`, "content-type": "application/json" },
     body: JSON.stringify({
-      from: "PITDASH <entrar@pitdash.app>", to: [sub], subject: `${code} é o seu código do PITDASH`,
+      from: "PITDASH <entrar@pitdash.app>", to: [sub], reply_to: "contato@pitdash.app", subject: `${code} é o seu código do PITDASH`,
       text: `Seu código para entrar no PITDASH: ${code}\n\nEle vale por 10 minutos. Se você não pediu, ignore este e-mail: ninguém entra sem o código.`,
       html: `<div style="background:#08090a;color:#fff;font:16px/1.5 Arial,sans-serif;padding:36px 28px;border-radius:14px;max-width:440px"><b style="font-size:20px;font-style:italic">PITDASH</b><p style="margin:26px 0 6px">Seu código para entrar:</p><p style="font-size:38px;font-weight:700;letter-spacing:8px;margin:0">${code}</p><p style="color:#a9b1b8;margin:26px 0 0">Ele vale por 10 minutos. Se você não pediu, ignore este e-mail: ninguém entra sem o código.</p></div>`,
     }),

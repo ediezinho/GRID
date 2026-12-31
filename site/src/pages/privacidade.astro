@@ -1,7 +1,7 @@
 ---
 import "../styles/texto.css";
 import Base from "../layouts/Base.astro";
-import { GITHUB } from "../config";
+import { EMAIL } from "../config";
 ---
 <Base titulo="Privacidade | PITDASH" resumo="O que o PITDASH guarda, onde fica e com quem o app e o site conversam pela internet." migalhas={[["Privacidade", "/privacidade"]]} datas={["2026-12-30", "2026-12-31"]}>
   <article class="leitura"><div class="wrap">
@@ -49,7 +49,7 @@ import { GITHUB } from "../config";
       <h2>Doações</h2>
       <p>A doação por Pix acontece no app do seu banco, não neste site. Como em qualquer Pix, quem recebe vê o seu nome, parte do seu CPF, o valor e a mensagem, se você escrever uma. Usamos isso só para reconhecer a doação.</p>
       <h2>Mudanças e contato</h2>
-      <p>Se um recurso novo precisar enviar outros dados, esta página muda antes e o app vai pedir a sua autorização. As regras de uso estão nos <a href="/termos">Termos de uso</a>. Dúvidas e pedidos: <a href={`${GITHUB}/issues`} rel="noopener">fale com a gente no GitHub</a>. As mensagens lá são públicas, então não inclua dados pessoais.</p>
+      <p>Se um recurso novo precisar enviar outros dados, esta página muda antes e o app vai pedir a sua autorização. As regras de uso estão nos <a href="/termos">Termos de uso</a>. Dúvidas e pedidos sobre os seus dados: <a href={`mailto:${EMAIL}`}>{EMAIL}</a>.</p>
     </div>
   </div></article>
 </Base>
