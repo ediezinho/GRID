@@ -82,10 +82,10 @@
 .baixar li p { color: var(--dim); margin-top: 4px; }
 
 /* Apoio */
-.apoie { background: #ffd600; color: #14110a; } .apoie p { margin: 18px 0 28px; font-size: 1.15rem; max-width: 46ch; } .apoie .outra { font-size: 1rem; margin: 26px 0 0; } .apoie .btn:disabled { --bg: #14110a; --fg: #ffe875; }
+.apoie { background: #ffd600; color: #14110a; } .apoie p { margin: 18px 0 28px; font-size: 1.15rem; max-width: 46ch; } .apoie .outra { font-size: 1rem; margin: 26px 0 0; }
 .apoie :focus-visible { outline-color: #14110a; }
 .tanque { width: 100%; max-width: 460px; margin-inline: auto; } .arco, .reserva, .marca { fill: none; stroke: #14110a; stroke-width: 14; } .reserva { stroke: var(--red); stroke-width: 16; } .marca { stroke-width: 5; } .tanque text { font: 800 26px Saira, sans-serif; text-anchor: middle; fill: #14110a; } .tanque circle, .agulha path { fill: #14110a; }
-.agulha { transform-origin: 200px 210px; transform: rotate(18deg); } .tanque.cheio .agulha { transform: rotate(158deg); transition: transform 2.2s cubic-bezier(.3, 1.25, .5, 1); }
+.agulha { transform-origin: 200px 210px; transform: rotate(18deg); } .tanque.cheio .agulha { transform: rotate(var(--nivel, 90deg)); transition: transform 1.4s cubic-bezier(.3, 1.25, .5, 1); }
 
 .duv { grid-template-columns: minmax(0, 4fr) minmax(0, 7fr); align-items: start; }
 .duv h2 { position: sticky; top: 110px; } details { border-bottom: 1px solid var(--line); } summary { list-style: none; cursor: pointer; padding: 22px 44px 22px 0; font-size: 1.2rem; font-weight: 600; position: relative; } summary::-webkit-details-marker { display: none; }

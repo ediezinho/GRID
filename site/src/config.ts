@@ -5,9 +5,11 @@ export const APK = `${GITHUB}/releases/latest`;
 export const LINKS = {
   play: "",
   appStore: "",
-  /** Buy Me a Coffee, Ko-fi, apoia.se… */
+  /** Doação com cartão, para quem é de fora do Brasil (Buy Me a Coffee, Ko-fi…). Vazio, a frase não aparece. */
   doacao: "",
 };
+/** Pix Copia e Cola gerado pelo banco, sem valor. É público: usa uma chave aleatória. */
+export const PIX = "00020101021126580014br.gov.bcb.pix013682327473-e5d6-4d9b-b3a9-b8cae4523d335204000053039865802BR5917EDUARDO N CARDOSO6004MAUA62070503***6304FC43";
 export const NOME = "PITDASH";
 /** Quem assina os artigos. A apresentação fica em /sobre. */
 export const AUTOR = { nome: "Eduardo Cardoso", sobre: "Criou o PITDASH, decide o rumo do app e assina os artigos deste site.", url: "/sobre#eduardo-cardoso" };

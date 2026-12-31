@@ -127,3 +127,29 @@ if (apk) new IntersectionObserver(async ([e], o) => {
     if (a?.browser_download_url.startsWith(`https://github.com/${REPO}/releases/`)) { apk.href = a.browser_download_url; $("#versao")!.textContent = `versão ${j.tag_name.replace(/^v/, "")}`; }
   } catch { /* fica o link da página de versões */ }
 }, { rootMargin: "600px" }).observe(apk);
+
+// ---- doação: o valor troca o QR Code e move o ponteiro do tanque ----
+const doacao = $("#doacao");
+if (doacao) {
+  const aviso = $(".aviso")!;
+  const mostra = (i: HTMLInputElement) => {
+    $$("[data-pix]").forEach((p) => (p.hidden = p.dataset.pix !== i.value));
+    tanque?.style.setProperty("--nivel", `${i.dataset.tanque}deg`);
+  };
+  const valores = $$<HTMLInputElement>("#doacao input[type=radio]");
+  valores.forEach((i) => i.addEventListener("change", () => mostra(i)));
+  mostra(valores.find((i) => i.checked) ?? valores[0]!);
+  $$<HTMLButtonElement>(".copia").forEach((b) => {
+    const texto = b.querySelector("span")!, antes = texto.textContent;
+    let volta = 0;
+    b.addEventListener("click", async () => {
+      let ok = true;
+      try { await navigator.clipboard.writeText(b.dataset.codigo!); }
+      catch { const campo = b.parentElement!.querySelector<HTMLInputElement>(".codigo")!; campo.focus(); campo.select(); ok = document.execCommand("copy"); }
+      texto.textContent = ok ? "Código copiado" : "Selecione e copie abaixo";
+      aviso.textContent = ok ? "Código Pix copiado. Cole no app do seu banco." : "";
+      clearTimeout(volta);
+      volta = window.setTimeout(() => (texto.textContent = antes), 2600);
+    });
+  });
+}

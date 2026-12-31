@@ -3,6 +3,7 @@ import { getCollection } from "astro:content";
 import "../styles/home.css";
 import Base from "../layouts/Base.astro";
 import Icone from "../components/Icone.astro";
+import Doacao from "../components/Doacao.astro";
 import Clipe from "../components/Clipe.astro";
 import Diagrama from "../components/Diagrama.astro";
 import CardArtigo from "../components/CardArtigo.astro";
@@ -142,7 +143,7 @@ const schemas = [
         <g class="agulha"><path d="M200 218 92 210 200 202Z" /></g><circle cx="200" cy="210" r="17" />
       </svg>
       <div><h2>Ajude a encher o tanque</h2><p>O PITDASH é grátis e não tem anúncios. O apoio ajuda a pagar as taxas das lojas de aplicativos e o tempo de desenvolvimento.</p>
-        {LINKS.doacao ? <a class="btn" href={LINKS.doacao} rel="noopener">Fazer uma doação</a> : <button class="btn" type="button" disabled>Fazer uma doação <small>em breve</small></button>}
+        <Doacao />
         <p class="outra">Não custa nada ajudar também <a href={`${GITHUB}/issues`} rel="noopener">avisando um problema</a> ou mostrando para um amigo.</p></div>
     </div>
   </section>

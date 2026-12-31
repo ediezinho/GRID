@@ -1,0 +1,53 @@
+---
+import Icone from "./Icone.astro";
+import { LINKS } from "../config";
+import { codigo, qr, RECEBEDOR } from "../data/pix";
+/** O ponteiro do tanque sobe com o valor escolhido. */
+const opcoes = [{ v: 5, tanque: 42 }, { v: 10, tanque: 90 }, { v: 20, tanque: 158 }, { v: 0, tanque: 128 }]
+  .map((o) => ({ ...o, id: `pix-${o.v || "livre"}`, texto: o.v ? `R$ ${o.v}` : "Outro valor", pix: codigo(o.v) }));
+---
+<div class="doacao" id="doacao">
+  <fieldset>
+    <legend>Quanto você quer doar por Pix?</legend>
+    {opcoes.map((o) => <label><input type="radio" name="valor" value={o.id} checked={o.v === 10} data-tanque={o.tanque} /><span>{o.texto}</span></label>)}
+  </fieldset>
+  {opcoes.map((o) => (
+    <div class="pix" data-pix={o.id} hidden={o.v !== 10}>
+      <div class="qr" role="img" aria-label={`QR Code Pix, ${o.v ? o.texto : "valor livre"}`} set:html={qr(o.pix)} />
+      <div>
+        <p>Aponte a câmera do app do seu banco ou copie o código.{!o.v && " O valor você digita lá."}</p>
+        <button class="btn copia" type="button" data-codigo={o.pix}><Icone nome="MONEY" /> <span>Copiar código Pix</span></button>
+        <input class="codigo" readonly value={o.pix} aria-label="Código Pix para copiar" />
+      </div>
+    </div>
+  ))}
+  <p class="confere">Antes de confirmar, veja se o nome é <strong>{RECEBEDOR}</strong>.</p>
+  <p class="aviso" role="status"></p>
+  {LINKS.doacao && <p class="fora">Fora do Brasil? <a href={LINKS.doacao} rel="noopener">Doe com cartão</a></p>}
+</div>
+<style is:global>
+  .doacao fieldset { border: 0; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 10px 16px; }
+  .doacao legend { padding: 0; margin-bottom: 14px; font-weight: 650; }
+  .doacao label { position: relative; cursor: pointer; }
+  .doacao label input { position: absolute; z-index: 1; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+  .doacao label span { position: relative; isolation: isolate; display: grid; place-items: center; min-height: 48px; padding: 0 20px; font-weight: 700; }
+  .doacao label span::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: 6px; transform: skewX(var(--lean)); box-shadow: inset 0 0 0 2px #14110a; transition: background .2s; }
+  .doacao label:hover span::before { background: #14110a1f; }
+  .doacao input:checked + span { color: #ffd600; }
+  .doacao input:checked + span::before { background: #14110a; }
+  .doacao input:focus-visible + span::before { outline: 3px solid #14110a; outline-offset: 4px; }
+  .doacao .pix { display: grid; grid-template-columns: 188px minmax(0, 1fr); gap: 26px; align-items: center; margin-top: 26px; }
+  .doacao .pix[hidden] { display: none; }
+  .doacao .qr { background: #fff; border-radius: 12px; padding: 6px; }
+  .doacao .qr svg { display: block; width: 100%; height: auto; }
+  .doacao .pix p { margin: 0 0 18px; font-size: 1.05rem; }
+  .doacao .btn { --bg: #14110a; --fg: #fff; }
+  .doacao .codigo { display: block; width: 100%; margin-top: 16px; padding: 10px 12px; border: 0; border-radius: 6px; background: #14110a1a; color: #14110a; font: 500 .88rem/1.4 ui-monospace, monospace; text-overflow: ellipsis; }
+  .apoie .doacao .confere, .apoie .doacao .fora { font-size: 1rem; margin: 20px 0 0; }
+  .apoie .doacao .aviso { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
+  @media (max-width: 560px) {
+    .doacao .pix { grid-template-columns: minmax(0, 1fr); }
+    .doacao .qr { order: 2; max-width: 220px; }
+    .doacao .btn { width: 100%; }
+  }
+</style>
