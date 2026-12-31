@@ -48,7 +48,7 @@ const schemas = [
       <div>
         <div class="prosa"><Content />
           <h2 id="perguntas">Perguntas frequentes</h2>
-          {d.perguntas.map((q) => <><h3>{q.p}</h3><p>{q.r}</p></>)}
+          <div class="perguntas">{d.perguntas.map((q) => <details><summary><h3>{q.p}</h3></summary><p>{q.r}</p></details>)}</div>
         </div>
         <aside class="fontes" id="fontes"><h2>Fontes</h2><ul>{d.fontes.map((f) => <li><a href={f.url} rel="noopener">{f.nome}</a></li>)}</ul>
           <p>Por <a href={AUTOR.url}>{AUTOR.nome}</a>. Veja <a href="/sobre#artigos">como fazemos os artigos</a>. Achou um erro? <a href={`${GITHUB}/issues`} rel="noopener">Avise a gente</a>.</p></aside>

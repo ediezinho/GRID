@@ -11,8 +11,9 @@ import { AUTOR, GITHUB } from "../config";
       <p>O PITDASH é um aplicativo independente, feito no Brasil. Ele lê o carro por um leitor OBD2, junta com o GPS e a força G do aparelho e mostra tudo num painel que cada pessoa monta do seu jeito.</p>
       <p>É grátis, sem anúncios e sem conta. O código é público, então qualquer pessoa pode conferir o que o app faz <a href={GITHUB} rel="noopener">na página do projeto</a>. Quem quiser ajudar a manter o projeto pode <a href="/#apoie">fazer uma doação</a>.</p>
       <p>Não temos vínculo com montadoras, fabricantes de leitores, Google ou Apple.</p>
-      <h2 id="eduardo-cardoso">{AUTOR.nome}</h2>
-      <p>{AUTOR.sobre}</p>
+      <h2 id="eduardo-cardoso">Conheça o fundador:</h2>
+      <p><a href={AUTOR.linkedin} rel="me noopener"><strong>{AUTOR.nome}</strong></a> - {AUTOR.cargo}. {AUTOR.sobre}</p>
+      <p>A ideia do app é juntar num só painel o que costuma ficar espalhado: os dados do motor, o mapa e os trajetos. Conheça o trabalho de Eduardo <a href={AUTOR.linkedin} rel="me noopener">no LinkedIn</a>.</p>
       <h2 id="artigos">Como fazemos os artigos</h2>
       <ul>
         <li><strong>De onde vem a informação:</strong> de leis e normas, órgãos públicos, documentação técnica e do próprio código do app. As fontes ficam no fim de cada artigo.</li>

@@ -42,4 +42,7 @@ section { padding-block: clamp(80px, 11vw, 152px); position: relative; }
     @keyframes rise { from { opacity: 0; transform: translateY(56px); } }
   }
 }
+/* Perguntas que abrem e fecham. */
+details { border-bottom: 1px solid var(--line); } summary { list-style: none; cursor: pointer; padding: 22px 44px 22px 0; font-size: 1.2rem; font-weight: 600; position: relative; } summary::-webkit-details-marker { display: none; }
+summary::after { content: ""; position: absolute; right: 10px; top: 28px; width: 11px; height: 11px; border: solid var(--hot); border-width: 0 3px 3px 0; transform: rotate(45deg); transition: transform .25s; } details[open] summary::after { transform: translateY(6px) rotate(-135deg); } details p { color: var(--dim); padding: 0 44px 26px 0; max-width: 64ch; } details a { color: #fff; }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; } }

@@ -88,6 +88,5 @@
 .agulha { transform-origin: 200px 210px; transform: rotate(18deg); } .tanque.cheio .agulha { transform: rotate(var(--nivel, 90deg)); transition: transform 1.4s cubic-bezier(.3, 1.25, .5, 1); }
 
 .duv { grid-template-columns: minmax(0, 4fr) minmax(0, 7fr); align-items: start; }
-.duv h2 { position: sticky; top: 110px; } details { border-bottom: 1px solid var(--line); } summary { list-style: none; cursor: pointer; padding: 22px 44px 22px 0; font-size: 1.2rem; font-weight: 600; position: relative; } summary::-webkit-details-marker { display: none; }
-summary::after { content: ""; position: absolute; right: 10px; top: 28px; width: 11px; height: 11px; border: solid var(--hot); border-width: 0 3px 3px 0; transform: rotate(45deg); transition: transform .25s; } details[open] summary::after { transform: translateY(6px) rotate(-135deg); } details p { color: var(--dim); padding: 0 44px 26px 0; max-width: 64ch; } details a { color: #fff; }
+.duv h2 { position: sticky; top: 110px; }
 @media (max-width: 900px) { .grade, .duv { grid-template-columns: 1fr; } .duv h2 { position: static; } .pista svg { height: auto; width: min(76vw, 340px); } .leque { height: min(118vw, 600px); } }
