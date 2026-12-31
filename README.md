@@ -49,7 +49,7 @@ Segredos do repositório (Settings → Secrets → Actions): `GRID_KEYSTORE_BASE
 
 O site fica em `site/` (Astro) e a API em `server/` (Cloudflare Workers). Os dois saem juntos, num endereço só, a cada envio para a `main` que mexe neles.
 
-- Links das lojas e da doação: `site/src/config.ts`. Vazio, o botão fica desativado com "em breve".
+- Links das lojas e código Pix da doação: `site/src/config.ts`. Loja sem link fica com o botão desativado, com "em breve".
 - Artigo novo: um arquivo `.md` em `site/src/content/artigos/`. O cabeçalho pede resumo, pontos principais, perguntas e fontes; deles saem o quadro da página, os dados estruturados e a versão em texto para IAs (`/artigos/nome.md` e `/llms.txt`). Ao mudar um texto, atualize `atualizado`.
 - Domínio próprio: variável `SITE_URL` em Settings → Secrets and variables → Actions → Variables.
 - Vídeos: gravados do app de verdade por `SiteMediaTest` e preparados por `site/scripts/media.sh`.
