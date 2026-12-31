@@ -1,0 +1,37 @@
+---
+import "../styles/texto.css";
+import "../styles/entidades.css";
+import Base from "../layouts/Base.astro";
+import { GRUPOS, VERBOS, mapa, nos, termos, type Grupo } from "../data/entidades";
+const m = await mapa(); const { entidades, relacoes } = m;
+const nome = (id: string) => entidades.find((e) => e.id === id)!.nome;
+const grupos = Object.entries(GRUPOS) as [Grupo, string][];
+const do_ = (id: string) => relacoes.filter(([de, , para]) => de === id || para === id);
+const schemas = [{ ...termos(Astro.site!), hasDefinedTerm: nos(m, Astro.site!).filter((n) => n["@type"] === "DefinedTerm") }];
+---
+<Base titulo="Mapa de entidades do PITDASH e do OBD2" resumo="Como o app, as funções, os artigos e os assuntos do carro se ligam: OBD2, leitor, central, sensores, códigos de falha e consumo." schemas={schemas} migalhas={[["Mapa de entidades", "/entidades"]]} pagina="CollectionPage" principal="/entidades#termos" dados="/entidades.json">
+  <div class="leitura"><div class="wrap">
+    <h1>Mapa de entidades</h1>
+    <p class="lead">Quem faz o PITDASH, o que ele faz e os assuntos do carro por trás de cada função. Toque num nome para ver as ligações.</p>
+    <p class="baixa"><a class="btn ghost" href="/entidades.json">Abrir em JSON</a></p>
+    <div class="mapa-e" id="mapa-e" data-relacoes={JSON.stringify(relacoes.map(([de, , para]) => [de, para]))}>
+      <div class="quadro">
+        <svg class="fios" aria-hidden="true"></svg>
+        {grupos.map(([g, t]) => <section aria-labelledby={`g-${g}`}><h2 id={`g-${g}`}>{t}</h2><ul>{entidades.filter((e) => e.grupo === g).map((e) => <li><a href={`#${e.id}`} data-no={e.id}>{e.nome}</a></li>)}</ul></section>)}
+      </div>
+      <div class="ficha" aria-live="polite" hidden></div>
+    </div>
+    <h2 class="todas">Todas as ligações</h2>
+    <div class="fichas">
+      {entidades.map((e) => (
+        <article id={e.id}>
+          <h3>{e.nome}</h3><p class="tipo">{e.tipo}{e.outros?.length ? `, também chamado de ${e.outros.join(", ")}` : ""}</p>
+          <p>{e.texto}</p>
+          <ul>{do_(e.id).map(([de, v, para]) => <li>{de === e.id ? <strong>{nome(de)}</strong> : <a href={`#${de}`}>{nome(de)}</a>} {VERBOS[v]} {para === e.id ? <strong>{nome(para)}</strong> : <a href={`#${para}`}>{nome(para)}</a>}</li>)}</ul>
+          <p class="fora">{e.pagina && <a href={e.pagina}>{e.grupo === "artigos" ? "Ler o artigo" : "Ver no site"}</a>}{e.iguais?.map((u) => <a href={u} rel="noopener">{new URL(u).hostname.replace(/^(www|en)\./, "").replace("wikipedia.org", "Wikipédia").replace("wikidata.org", "Wikidata").replace("linkedin.com", "LinkedIn").replace("github.com", "GitHub")}</a>)}</p>
+        </article>
+      ))}
+    </div>
+  </div></div>
+  <script src="../scripts/entidades.ts"></script>
+</Base>

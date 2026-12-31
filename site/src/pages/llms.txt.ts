@@ -21,6 +21,7 @@ ${l.map((a) => `- [${a.data.titulo}](${u(`/artigos/${a.id}.md`)}): ${a.data.resu
 
 - [Página inicial](${u("/")}): recursos, como funciona, download e dúvidas comuns
 - [Sobre](${u("/sobre")}): quem faz o app e como os artigos são escritos
+- [Mapa de entidades](${u("/entidades.json")}): pessoas, funções, assuntos e artigos e como se ligam, em JSON-LD. Versão para ler: ${u("/entidades")}
 - [Privacidade](${u("/privacidade")}): o que o app guarda e com quem conversa
 - [Download](${APK}): versão mais nova do APK
 - [Código e problemas](${GITHUB})

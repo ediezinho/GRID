@@ -6,6 +6,7 @@ import Capa from "../../components/Capa.astro";
 import CardArtigo from "../../components/CardArtigo.astro";
 import { iso, minutos, palavras, quando } from "../../data/artigo";
 import { AUTOR, GITHUB } from "../../config";
+import { refDoAssunto } from "../../data/entidades";
 export async function getStaticPaths() { const l = await getCollection("artigos"); return l.map((artigo) => ({ params: { id: artigo.id }, props: { artigo, outros: l.filter((x) => x.id !== artigo.id).slice(0, 3) } })); }
 const { artigo, outros } = Astro.props; const { Content, headings } = await render(artigo); const d = artigo.data; const min = minutos(artigo);
 const abs = (p: string) => new URL(p, Astro.site).href; const url = abs(`/artigos/${artigo.id}`); const org = { "@id": abs("/#org") };
@@ -15,7 +16,7 @@ const schemas = [
     "@type": "BlogPosting", "@id": `${url}#artigo`, headline: d.titulo, description: d.resumo, abstract: d.destaque, url, mainEntityOfPage: { "@id": `${url}#pagina` }, isPartOf: { "@id": abs("/artigos#blog") },
     image: { "@type": "ImageObject", url: abs(`/og/${d.capa}.png`), width: 1200, height: 630 }, datePublished: iso(d.data), dateModified: iso(d.atualizado), inLanguage: "pt-BR", isAccessibleForFree: true,
     author: { "@id": abs(AUTOR.url) }, publisher: org, articleSection: d.secao, keywords: d.palavras.join(", "), wordCount: palavras(artigo), timeRequired: `PT${min}M`,
-    audience: { "@type": "Audience", audienceType: d.para }, about: d.sobre.map((s) => ({ "@type": "Thing", name: s.nome, sameAs: s.url })), mentions: { "@id": abs("/#app") },
+    audience: { "@type": "Audience", audienceType: d.para }, about: d.sobre.map((s) => { const r = refDoAssunto(s.url); return { "@type": r ? "DefinedTerm" : "Thing", ...(r ? { "@id": abs(r) } : {}), name: s.nome, sameAs: s.url }; }), mentions: { "@id": abs("/#app") },
     citation: d.fontes.map((f) => ({ "@type": "CreativeWork", name: f.nome, url: f.url })), hasPart: { "@id": `${url}#perguntas` }, encoding: { "@type": "MediaObject", encodingFormat: "text/markdown", contentUrl: `${url}.md` },
     speakable: { "@type": "SpeakableSpecification", cssSelector: [".resumo .direto", ".resumo .pontos"] },
   },

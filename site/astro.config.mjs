@@ -13,4 +13,6 @@ export default defineConfig({
   build: { format: "file", inlineStylesheets: "never" },
   integrations: [sitemap({ filter: (p) => !p.endsWith("/404"), serialize: (i) => { const d = datas[new URL(i.url).pathname]; return d ? { ...i, lastmod: d } : i; } })],
   devToolbar: { enabled: false },
+  // A proteção do site só aceita scripts em arquivo, nunca embutidos na página.
+  vite: { build: { assetsInlineLimit: 0 } },
 });

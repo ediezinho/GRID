@@ -52,6 +52,7 @@ Segredos do repositório (Settings → Secrets → Actions): `GRID_KEYSTORE_BASE
 O site fica em `site/` (Astro) e a API em `server/` (Cloudflare Workers). Os dois saem juntos, num endereço só, a cada envio para a `main` que mexe neles.
 
 - Links das lojas e código Pix da doação: `site/src/config.ts`. Loja sem link fica com o botão desativado, com "em breve".
+- Mapa de entidades: `site/src/data/entidades.ts` gera `/entidades` e `/entidades.json`. Artigo novo entra sozinho, ligado aos assuntos do campo `sobre`.
 - Artigo novo: um arquivo `.md` em `site/src/content/artigos/`. O cabeçalho pede resumo, pontos principais, perguntas e fontes; deles saem o quadro da página, os dados estruturados e a versão em texto para IAs (`/artigos/nome.md` e `/llms.txt`). Ao mudar um texto, atualize `atualizado`.
 - Endereço: https://pitdash.app, definido em `site/astro.config.mjs`. O endereço `workers.dev` leva para ele.
 - Vídeos: gravados do app de verdade por `SiteMediaTest` e preparados por `site/scripts/media.sh`.

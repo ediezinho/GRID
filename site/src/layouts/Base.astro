@@ -4,8 +4,8 @@ import fonte from "@fontsource-variable/saira/files/saira-latin-standard-normal.
 import Topo from "../components/Topo.astro";
 import Rodape from "../components/Rodape.astro";
 import { AUTOR, NOME, RESUMO, GITHUB } from "../config";
-interface Props { titulo: string; resumo?: string; imagem?: string; tipo?: "website" | "article"; schemas?: object[]; indexar?: boolean; /** Caminho até a página, sem o Início. */ migalhas?: [string, string][]; datas?: [string, string]; secao?: string; /** A mesma página em Markdown. */ texto?: string; pagina?: string; /** A página tem textos assinados. */ autor?: boolean; /** O @id do assunto principal da página. */ principal?: string }
-const { titulo, resumo = RESUMO, imagem = "/og/pitdash.png", tipo = "website", schemas = [], indexar = true, migalhas = [], datas, secao, texto, pagina = "WebPage", autor = false, principal } = Astro.props;
+interface Props { titulo: string; resumo?: string; imagem?: string; tipo?: "website" | "article"; schemas?: object[]; indexar?: boolean; /** Caminho até a página, sem o Início. */ migalhas?: [string, string][]; datas?: [string, string]; secao?: string; /** A mesma página em Markdown. */ texto?: string; pagina?: string; /** A página tem textos assinados. */ autor?: boolean; /** O @id do assunto principal da página. */ principal?: string; /** Os dados da página em JSON. */ dados?: string }
+const { titulo, resumo = RESUMO, imagem = "/og/pitdash.png", tipo = "website", schemas = [], indexar = true, migalhas = [], datas, secao, texto, pagina = "WebPage", autor = false, principal, dados } = Astro.props;
 const abs = (p: string) => new URL(p, Astro.site).href;
 const url = abs(Astro.url.pathname.replace(/\.html$/, "").replace(/\/index$/, "/").replace(/(.)\/$/, "$1"));
 const grafo = {
@@ -32,6 +32,7 @@ const json = JSON.stringify(grafo).replace(/</g, "\\u003c");
     {indexar ? <link rel="canonical" href={url} /> : <meta name="robots" content="noindex" />}
     {indexar && <meta name="robots" content="max-image-preview:large, max-snippet:-1" />}
     {texto && <link rel="alternate" type="text/markdown" href={abs(texto)} title="Em texto simples" />}
+    {dados && <link rel="alternate" type="application/ld+json" href={abs(dados)} title="Em JSON" />}
     <meta name="theme-color" content="#08090a" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/icon-180.png" />

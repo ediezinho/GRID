@@ -19,3 +19,7 @@
 /llms*.txt
   Content-Type: text/plain; charset=utf-8
   X-Robots-Tag: noindex
+
+/entidades.json
+  Content-Type: application/ld+json; charset=utf-8
+  Access-Control-Allow-Origin: *
