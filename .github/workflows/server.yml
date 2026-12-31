@@ -73,4 +73,5 @@ jobs:
           done
           ga=$(curl -s "https://www.googletagmanager.com/gtm.js?id=$(grep -oE 'GTM-[A-Z0-9]+' ../site/src/config.ts)" | grep -oE 'G-[A-Z0-9]{8,12}' | sort -u | tr '\n' ' ')
           echo "GA4 no Tag Manager: ${ga:-nenhum}"; [ -n "$ga" ] || echo "::warning::O contêiner do Tag Manager não está publicado ou não tem o GA4"
+          echo "Clarity $(curl -s -o /dev/null -w '%{http_code}' "https://www.clarity.ms/tag/$(grep -oP 'CLARITY = "\K[a-z0-9]+' ../site/src/config.ts)")"
           echo "www $(curl -s -o /dev/null -w '%{http_code}' https://www.pitdash.app/ || true)"
