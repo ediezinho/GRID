@@ -206,7 +206,7 @@ private fun Auth(login: Boolean, phone: Boolean, to: String, onPhone: (Boolean) 
             if (o.google != null) Pill("Continuar com o Google", { run { googleToken(ctx as? Activity ?: throw AccountError("O Google não abriu neste aparelho"), o.google)?.let { onEnter(g.account.enterGoogle(it)) } } }, outline = true, enabled = !busy, icon = { val ps = remember { GoogleG.map { Color(it.first) to PathParser().parsePathString(it.second).toPath() } }; Canvas(Modifier.size(21.dp)) { scale(size.width / 48f, pivot = Offset.Zero) { ps.forEach { (k, p) -> drawPath(p, k) } } } })
             if (o.google != null && (o.email || o.phone)) Row(verticalAlignment = Alignment.CenterVertically) { Box(Modifier.weight(1f).height(1.dp).background(c.line)); Text("ou", Modifier.padding(horizontal = 22.dp), fontSize = 16.sp); Box(Modifier.weight(1f).height(1.dp).background(c.line)) }
             if (o.email || o.phone) {
-                OutlinedTextField(to, { onTo(it.take(120)); msg = null }, Modifier.fillMaxWidth(), label = { Text(if (phone) "Celular com DDD" else "E-mail") }, singleLine = true, shape = RoundedCornerShape(12.dp),
+                OutlinedTextField(to, { onTo(it.take(120)); msg = null }, Modifier.typing().fillMaxWidth(), label = { Text(if (phone) "Celular com DDD" else "E-mail") }, singleLine = true, shape = RoundedCornerShape(12.dp),
                     keyboardOptions = KeyboardOptions(keyboardType = if (phone) KeyboardType.Phone else KeyboardType.Email, imeAction = ImeAction.Go, autoCorrectEnabled = false), keyboardActions = KeyboardActions(onGo = { send() }))
                 Pill(if (busy) "Um momento" else if (login) "Entrar" else "Inscreva-se", ::send, enabled = ready && !busy)
                 Dim("Mandamos um código de 6 números para você ${if (login) "entrar" else "confirmar"}. Não tem senha para lembrar.")
@@ -229,7 +229,7 @@ private fun Code(phone: Boolean, to: String, id: String, onId: (String) -> Unit,
     LaunchedEffect(id) { while (wait > 0) { delay(1000); wait-- } }
     fun check(v: String) { if (!busy) scope.launch { busy = true; msg = attempt { onEnter(g.account.enter(id, v)) }; busy = false; if (msg != null) code = "" } }
     Page("Digite o código", onBack, "Mandamos 6 números para ${to.trim()}." + if (phone) "" else " Se não chegar em um minuto, olhe o spam.") {
-        OutlinedTextField(code, { v -> val d = v.filter { it.isDigit() }.take(6); if (d != code) { code = d; if (d.isNotEmpty()) msg = null; if (d.length == 6) check(d) } }, Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(12.dp), enabled = !busy, label = { Text("Código") },
+        OutlinedTextField(code, { v -> val d = v.filter { it.isDigit() }.take(6); if (d != code) { code = d; if (d.isNotEmpty()) msg = null; if (d.length == 6) check(d) } }, Modifier.typing().fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(12.dp), enabled = !busy, label = { Text("Código") },
             textStyle = TextStyle(fontFamily = Saira, fontWeight = FontWeight.Bold, fontSize = 30.sp, letterSpacing = 10.sp, textAlign = TextAlign.Center, color = c.text), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Go), keyboardActions = KeyboardActions(onGo = { if (code.length == 6) check(code) }))
         Trouble(msg)
         Pill(if (busy) "Conferindo" else "Continuar", { check(code) }, enabled = code.length == 6 && !busy)
@@ -247,7 +247,7 @@ private fun Username(onNext: () -> Unit) {
     LaunchedEffect(u) { free = null; msg = null; if (u.length >= 3) { delay(450); msg = attempt { free = g.account.isFree(u) } } }
     fun save() { if (free == true && !busy) scope.launch { busy = true; msg = attempt { g.account.setUsername(u); if (seen) g.account.setListed(true); onNext() }; busy = false } }
     Page("Escolha seu nome de usuário", null, "Ele aparece no seu card e no link que você manda para os amigos. Dá para trocar depois.") {
-        OutlinedTextField(u, { u = it.lowercase().filter { x -> x in 'a'..'z' || x in '0'..'9' || x == '.' || x == '_' }.take(20) }, Modifier.fillMaxWidth(), label = { Text("Nome de usuário") }, prefix = { Text("@", color = c.dim) }, singleLine = true, shape = RoundedCornerShape(12.dp),
+        OutlinedTextField(u, { u = it.lowercase().filter { x -> x in 'a'..'z' || x in '0'..'9' || x == '.' || x == '_' }.take(20) }, Modifier.typing().fillMaxWidth(), label = { Text("Nome de usuário") }, prefix = { Text("@", color = c.dim) }, singleLine = true, shape = RoundedCornerShape(12.dp),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii, autoCorrectEnabled = false, imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { save() }))
         if (msg != null) Trouble(msg) else Text(when { u.length < 3 -> "Use de 3 a 20 letras, números, ponto ou _"; free == null -> "Conferindo"; free == true -> "Disponível: pitdash.app/p/$u"; else -> "Este nome já é de outra pessoa" }, color = if (free == true) c.accentText else c.dim, fontSize = 14.sp)
         Toggle("Aparecer na busca", "Outros pilotos acham você pelo @ e veem seu nome, foto, nível, carros e marcas. Dá para mudar depois", seen) { seen = it }

@@ -95,7 +95,7 @@ fun Setting(title: String, sub: String?, action: String, onClick: () -> Unit) = 
 
 @Composable
 fun Field(label: String, value: String, onChange: (String) -> Unit, modifier: Modifier = Modifier, number: Boolean = false, error: Boolean = false) = OutlinedTextField(
-    value, onChange, modifier.fillMaxWidth(), label = { Text(label) }, singleLine = true, isError = error, shape = RoundedCornerShape(12.dp),
+    value, onChange, modifier.typing().fillMaxWidth(), label = { Text(label) }, singleLine = true, isError = error, shape = RoundedCornerShape(12.dp),
     keyboardOptions = if (number) KeyboardOptions(keyboardType = KeyboardType.Decimal) else KeyboardOptions.Default,
 )
 
@@ -147,7 +147,7 @@ fun Prompt(title: String, label: String, initial: String, action: String, onDism
     val focus = remember { FocusRequester() }
     fun done() { if (blank || t.text.isNotBlank()) { onOk(t.text.trim()); onDismiss() } }
     Sheet(title, onDismiss) {
-        OutlinedTextField(t, { if (it.text.length <= 60) t = it }, Modifier.fillMaxWidth().focusRequester(focus), label = { Text(label) }, singleLine = true, shape = RoundedCornerShape(12.dp),
+        OutlinedTextField(t, { if (it.text.length <= 60) t = it }, Modifier.typing().fillMaxWidth().focusRequester(focus), label = { Text(label) }, singleLine = true, shape = RoundedCornerShape(12.dp),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { done() }))
         Action(action, ::done, Modifier.fillMaxWidth(), enabled = blank || t.text.isNotBlank())
         LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }

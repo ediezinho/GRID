@@ -70,7 +70,7 @@ fun TripsScreen(onBack: () -> Unit, onShare: (List<TripMeta>) -> Unit = {}, open
             Icon(Ico.SEARCH, 20.dp, c.dim)
             Box(Modifier.weight(1f).padding(horizontal = 11.dp), Alignment.CenterStart) {
                 if (query.isEmpty()) Text("Nome ou data, como 29/12", color = c.dim, fontSize = 15.sp, maxLines = 1)
-                BasicTextField(query, { query = it.take(60) }, Modifier.fillMaxWidth().semantics { contentDescription = "Buscar trajetos" }, singleLine = true, textStyle = Body.copy(color = c.text), cursorBrush = SolidColor(c.accentText))
+                BasicTextField(query, { query = it.take(60) }, Modifier.typing().fillMaxWidth().semantics { contentDescription = "Buscar trajetos" }, singleLine = true, textStyle = Body.copy(color = c.text), cursorBrush = SolidColor(c.accentText))
             }
             if (query.isNotEmpty()) Tap(Ico.CLOSE, "Limpar busca", { query = "" }, size = 18.dp, tint = c.dim)
         }

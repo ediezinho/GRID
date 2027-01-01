@@ -110,4 +110,15 @@ class ChartTest {
         }
         check(named >= 30) { "nomes em só $named de 42" }
     }
+
+    /** A barra de status volta com o campo em foco e sai depois que ninguém mais digita, mesmo fechando a janela com o campo aberto. */
+    @Test fun barraEnquantoDigita() {
+        val two = androidx.compose.runtime.mutableStateOf(true)
+        rule.setContent { GridTheme(g, 0xFFE10600, true) { androidx.compose.foundation.layout.Column { Field("A", "", {}); if (two.value) Field("B", "", {}) } } }
+        fun typing() = rule.runOnIdle { Bars.typing }
+        check(!typing()); rule.onNodeWithText("A").performClick(); check(typing()); rule.onNodeWithText("B").performClick(); check(typing())
+        fun later() = org.robolectric.shadows.ShadowLooper.idleMainLooper(3, java.util.concurrent.TimeUnit.SECONDS)
+        later(); check(typing()) { "trocar de campo não pode esconder a barra" }
+        two.value = false; rule.waitForIdle(); later(); check(!typing()) { "sem campo a tela cheia volta" }
+    }
 }

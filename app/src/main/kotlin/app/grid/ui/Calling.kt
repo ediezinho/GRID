@@ -81,7 +81,7 @@ fun SearchScreen(onBack: () -> Unit, onJoin: () -> Unit) = Frame("Procurar pilot
     val focus = remember { FocusRequester() }; LaunchedEffect(Unit) { if (q.isEmpty()) runCatching { focus.requestFocus() } }
     LaunchedEffect(q, turn) { msg = null; if (q.length < 2) found = null else { delay(300); msg = attempt { found = g.account.search(q) }; if (msg != null) found = null } }
     open?.let { k -> FriendLinkSheet(k.profile.username, k) { open = null } }
-    OutlinedTextField(q, { found = null; q = it.lowercase().filter { x -> x in 'a'..'z' || x in '0'..'9' || x == '.' || x == '_' }.take(20) }, Modifier.fillMaxWidth().padding(bottom = 12.dp).focusRequester(focus), placeholder = { Text("nome de usuário", color = c.dim) },
+    OutlinedTextField(q, { found = null; q = it.lowercase().filter { x -> x in 'a'..'z' || x in '0'..'9' || x == '.' || x == '_' }.take(20) }, Modifier.typing().fillMaxWidth().padding(bottom = 12.dp).focusRequester(focus), placeholder = { Text("nome de usuário", color = c.dim) },
         prefix = { Text("@", color = c.accentText, fontWeight = FontWeight.Bold) }, leadingIcon = { Icon(Ico.SEARCH, 20.dp, c.dim) }, trailingIcon = if (q.isNotEmpty()) ({ Tap(Ico.CLOSE, "Limpar", { q = ""; found = null }, size = 18.dp, tint = c.dim) }) else null, singleLine = true, shape = RoundedCornerShape(12.dp),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii, autoCorrectEnabled = false, imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { keys?.hide() }))
     Scroll {
