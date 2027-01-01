@@ -88,7 +88,7 @@ fun SearchScreen(onBack: () -> Unit, onJoin: () -> Unit) = Frame("Procurar pilot
                 if (me.listed) Dim("Você aparece na busca. Para sair dela, desligue em Editar perfil.", size = 14)
                 else Panel {
                     Text("Você não aparece na busca", fontWeight = FontWeight.Bold, fontSize = 16.sp); Dim(if (me.username == null) "Escolha um nome de usuário em Editar perfil para os amigos acharem você." else "Quem procurar por @${me.username} não vai te achar. Ao ligar, qualquer pessoa com conta no PITDASH pode ver seu nome, foto, nível, carros próprios e marcas.", Modifier.padding(vertical = 6.dp), size = 14)
-                    if (me.username != null) Action(if (busy) "Ligando" else "Aparecer na busca", { scope.launch { busy = true; msg = attempt { g.account.setListed(true) }; busy = false } }, icon = Ico.SEARCH, enabled = !busy); msg?.let { Text(it, Modifier.padding(top = 8.dp), color = c.warn) }
+                    if (me.username != null) Action(if (busy) "Ligando" else "Aparecer na busca", { scope.launch { busy = true; msg = attempt { g.account.setListed(true) }; busy = false } }, Modifier.fillMaxWidth(), icon = Ico.SEARCH, enabled = !busy); msg?.let { Text(it, Modifier.padding(top = 8.dp), color = c.warn) }
                 }
             }
             msg != null -> { Text(msg!!, color = c.warn, fontWeight = FontWeight.SemiBold); Action("Tentar de novo", { turn++ }, icon = Ico.REFRESH, primary = false) }

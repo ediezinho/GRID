@@ -19,7 +19,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -103,7 +102,7 @@ fun ShareScreen(trips: List<TripMeta>, first: Piece = Piece.MAP, onBack: () -> U
         }
     }
     if (progress >= 0) Sheet("Montando o vídeo", { job?.cancel() }) {
-        LinearProgressIndicator({ progress / 100f }, Modifier.fillMaxWidth(), color = c.accent, trackColor = c.ring); Dim("$progress%. Deixe o PITDASH aberto até terminar."); Action("Cancelar", { job?.cancel() }, primary = false)
+        LinearProgressIndicator({ progress / 100f }, Modifier.fillMaxWidth(), color = c.accent, trackColor = c.ring); Dim("$progress%. Deixe o PITDASH aberto até terminar."); Action("Cancelar", { job?.cancel() }, Modifier.fillMaxWidth(), primary = false)
     }
 
     val preview = @Composable { m: Modifier -> Preview(poster, map, media, moves, bg, picked, { picked = it }, { p, x -> moves = moves + (p to x) }, { x -> media?.let { bg = poster.keep(x, it.frame.width, it.frame.height) } }, m) }
@@ -112,31 +111,31 @@ fun ShareScreen(trips: List<TripMeta>, first: Piece = Piece.MAP, onBack: () -> U
             val sel = picked
             if (sel != null) Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(sel.label, fontWeight = FontWeight.Bold); val mv = moves[sel] ?: Move()
-                Slider(mv.scale, { moves = moves + (sel to mv.copy(scale = it)) }, Modifier.weight(1f).padding(horizontal = 10.dp).semantics { contentDescription = "Tamanho" }, valueRange = 0.4f..2f)
+                Wave(mv.scale, { moves = moves + (sel to mv.copy(scale = it)) }, "Tamanho", Modifier.weight(1f).padding(horizontal = 10.dp), 0.4f..2f)
                 Tap(Ico.TRASH, "Tirar ${sel.label}", { spec = spec.copy(pieces = spec.pieces - sel); picked = null }, tint = c.warn, size = 20.dp); Tap(Ico.CHECK, "Pronto", { picked = null })
-            } else Choice(listOf(0, 1, 2), tab, { listOf("Fundo", "Peças", "Textos")[it] }, { tab = it }, Modifier.padding(bottom = 4.dp))
+            } else Segment(listOf(0, 1, 2), tab, { listOf("Fundo", "Peças", "Textos")[it] }, { tab = it }, Modifier.padding(bottom = 4.dp))
             Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState(), enabled = true).padding(vertical = 8.dp), Arrangement.spacedBy(11.dp)) {
                 note?.let { Text(it, color = c.warn, fontWeight = FontWeight.SemiBold) }
                 when (tab) {
                     0 -> {
-                        Choice(Backdrop.entries.filter { it != Backdrop.MAP || d.has(Piece.MAP, look.hideEnds) }, full.backdrop, { it.label }, ::choose)
-                        if (full.backdrop == Backdrop.PHOTO) { Dim("Arraste a foto na prévia para enquadrar. Com dois dedos ela aproxima."); Action("Trocar foto", { pickPhoto.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly)) }, icon = Ico.IMAGE, primary = false) }
+                        Tiles(Backdrop.entries.filter { it != Backdrop.MAP || d.has(Piece.MAP, look.hideEnds) }, { it == full.backdrop }, { if (it == Backdrop.CLEAR) "Sem fundo" else it.label }, ::choose, min = 74.dp) { b, ink -> BackMark(b, Color(full.accent), ink) }
+                        if (full.backdrop == Backdrop.PHOTO) { Dim("Arraste a foto na prévia para enquadrar. Com dois dedos ela aproxima."); Action("Trocar foto", { pickPhoto.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly)) }, Modifier.fillMaxWidth(), Ico.IMAGE, primary = false) }
                         if (full.backdrop == Backdrop.CLEAR) Dim("Sai um PNG sem fundo, para colar como adesivo em cima dos seus stories.")
                         val vid = video
                         if (full.backdrop == Backdrop.VIDEO && vid != null) {
                             val len = minOf(length, vid.videoMs)
                             Dim("A prévia mostra um quadro. O vídeo vai de ${clock(from)} a ${clock(minOf(from + len, vid.videoMs))}.")
-                            if (vid.videoMs > 5_000) Slider(from.toFloat(), { from = it.toLong() }, Modifier.semantics { contentDescription = "Início do vídeo" }, valueRange = 0f..(vid.videoMs - 3_000).coerceAtLeast(1).toFloat())
-                            Choice(listOf(15_000L, 30_000L, 60_000L), length, { "${it / 1000} s" }, { length = it })
+                            if (vid.videoMs > 5_000) Wave(from.toFloat(), { from = it.toLong() }, "Início do vídeo", range = 0f..(vid.videoMs - 3_000).coerceAtLeast(1).toFloat())
+                            Segment(listOf(15_000L, 30_000L, 60_000L), length, { "${it / 1000} s" }, { length = it })
                             Toggle("Som do vídeo", null, sound) { sound = it }
-                            Action("Trocar vídeo", { pickVideo.launch(PickVisualMediaRequest(PickVisualMedia.VideoOnly)) }, icon = Ico.CAMERA, primary = false)
+                            Action("Trocar vídeo", { pickVideo.launch(PickVisualMediaRequest(PickVisualMedia.VideoOnly)) }, Modifier.fillMaxWidth(), Ico.CAMERA, primary = false)
                         }
                         Dim("Cor de destaque"); Swatch(full.accent) { spec = spec.copy(accent = it) }
                         Dim("Formato"); Choice(ShareFormat.entries, look.format, { it.label }, { x -> keep { it.copy(format = x) } })
                     }
                     1 -> {
                         Dim("Arraste qualquer peça na prévia. Toque nela para mudar o tamanho.")
-                        Checks(Piece.entries.filter { d.has(it, false) && (full.backdrop != Backdrop.MAP || it != Piece.MAP && it != Piece.ROUTE) }, full.pieces, { it.label }) { p ->
+                        Checks(Piece.entries.filter { d.has(it, false) && (full.backdrop != Backdrop.MAP || it != Piece.MAP && it != Piece.ROUTE) }, full.pieces, { it.label }, { it.ico() }) { p ->
                             // Mapa e traçado mostram o mesmo caminho: ligar um troca pelo outro.
                             val twin = if (p == Piece.MAP) Piece.ROUTE else if (p == Piece.ROUTE) Piece.MAP else null
                             moves = moves - p; spec = spec.copy(pieces = if (p in spec.pieces) spec.pieces - p else spec.pieces - setOfNotNull(twin) + p)
@@ -144,11 +143,11 @@ fun ShareScreen(trips: List<TripMeta>, first: Piece = Piece.MAP, onBack: () -> U
                         if (Piece.CHART in full.pieces && d.has(Piece.CHART, false)) { Dim("Gráfico de"); Choice(ChartOf.entries.filter(d::has), full.chart, { it.label }, { x -> spec = spec.copy(chart = x) }) }
                         if (d.has(Piece.MAP, false)) Toggle("Esconder perto da saída e da chegada", "Tira do mapa os 300 m em volta delas, para ninguém descobrir onde você mora", look.hideEnds) { x -> keep { it.copy(hideEnds = x) } }
                         if (look.hideEnds && d.has(Piece.MAP, false) && !d.has(Piece.MAP, true)) Dim("Este trajeto é curto demais para mostrar o mapa com essa proteção.")
-                        if (moves.isNotEmpty()) Action("Arrumar sozinho", { moves = emptyMap(); picked = null }, icon = Ico.REFRESH, primary = false)
+                        if (moves.isNotEmpty()) Action("Arrumar sozinho", { moves = emptyMap(); picked = null }, Modifier.fillMaxWidth(), Ico.REFRESH, primary = false)
                     }
                     else -> {
                         Field("Título", title, { title = it.take(70) })
-                        Dim("Informações"); Checks(ShareInfo.entries.filter { d.value(it) != null && (it != ShareInfo.COUNT || trips.size > 1) }, look.infos.toSet(), { it.label }) { i -> keep { l -> l.copy(infos = if (i in l.infos) l.infos - i else (l.infos + i).sortedBy { it.ordinal }) } }
+                        Dim("Informações"); Checks(ShareInfo.entries.filter { d.value(it) != null && (it != ShareInfo.COUNT || trips.size > 1) }, look.infos.toSet(), { it.label }, { it.ico() }) { i -> keep { l -> l.copy(infos = if (i in l.infos) l.infos - i else (l.infos + i).sortedBy { it.ordinal }) } }
                         if (one != null) Toggle("Data", null, look.showDate) { x -> keep { it.copy(showDate = x) } }
                         Toggle("Carro", carName, look.showCar) { x -> keep { it.copy(showCar = x) } }
                     }
@@ -156,7 +155,7 @@ fun ShareScreen(trips: List<TripMeta>, first: Piece = Piece.MAP, onBack: () -> U
             }
             Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 12.dp), Arrangement.spacedBy(8.dp)) {
                 Action("Compartilhar", { export { f -> share(ctx, f, MediaBox.mime(f)) } }, Modifier.weight(1f), Ico.SHARE, enabled = !busy)
-                if (MediaBox.canSave) Action("Salvar", { export { f -> saved(ctx, MediaBox.save(ctx, f)) } }, icon = Ico.DOWNLOAD, primary = false, enabled = !busy)
+                if (MediaBox.canSave) Action("Salvar", { export { f -> saved(ctx, MediaBox.save(ctx, f)) } }, Modifier.weight(0.62f), Ico.DOWNLOAD, primary = false, enabled = !busy)
             }
         }
     }
@@ -209,16 +208,20 @@ private fun Preview(poster: Poster, map: Raster?, media: Media?, moves: Map<Piec
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun <T> Checks(all: List<T>, on: Set<T>, label: (T) -> String, toggle: (T) -> Unit) = FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-    val c = LocalColors.current
-    all.forEach { o ->
-        val x = o in on
-        Row(Modifier.heightIn(min = 42.dp).clip(RoundedCornerShape(10.dp)).background(if (x) c.accent else c.raised).clickable(role = Role.Checkbox) { toggle(o) }.padding(horizontal = 13.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (x) { Icon(Ico.CHECK, 15.dp, c.onAccent); Spacer(Modifier.width(6.dp)) }
-            Text(label(o), color = if (x) c.onAccent else c.text, fontWeight = if (x) FontWeight.SemiBold else FontWeight.Normal, fontSize = 14.sp)
-        }
+private fun <T> Checks(all: List<T>, on: Set<T>, label: (T) -> String, icon: (T) -> Ico, toggle: (T) -> Unit) = Tiles(all, { it in on }, label, toggle, multi = true) { o, ink -> Icon(icon(o), 20.dp, ink) }
+
+private fun Piece.ico() = when (this) { Piece.LOGO -> Ico.STAR; Piece.TITLE -> Ico.PENCIL; Piece.STATS -> Ico.LIST; Piece.MAP -> Ico.MAP; Piece.ROUTE -> Ico.ROUTE; Piece.CHART -> Ico.CHART; Piece.ACCEL -> Ico.CLOCK }
+private fun ShareInfo.ico() = when (this) { ShareInfo.KM -> Ico.ROAD; ShareInfo.TIME -> Ico.CLOCK; ShareInfo.AVG -> Ico.GAUGE; ShareInfo.TOP -> Ico.TOP; ShareInfo.KML -> Ico.DROP; ShareInfo.LITERS -> Ico.FUEL; ShareInfo.COST -> Ico.MONEY; ShareInfo.COUNT -> Ico.LIST }
+
+/** Amostra de como o fundo fica: a cor de verdade, ou o ícone de onde ele vem. */
+@Composable
+private fun BackMark(b: Backdrop, accent: Color, ink: Color) {
+    val c = LocalColors.current; val shape = RoundedCornerShape(7.dp); val m = Modifier.size(34.dp, 24.dp).clip(shape)
+    when (b) {
+        Backdrop.DARK -> Box(m.background(Color(0xFF0B0E11)).border(1.dp, c.dim.copy(alpha = 0.6f), shape)); Backdrop.LIGHT -> Box(m.background(Color(0xFFF4F5F7)).border(1.dp, c.dim.copy(alpha = 0.6f), shape)); Backdrop.COLOR -> Box(m.background(accent).border(1.dp, c.line, shape))
+        Backdrop.CLEAR -> Canvas(m.border(1.dp, c.dim.copy(alpha = 0.6f), shape)) { val q = size.height / 4; for (i in 0..(size.width / q).toInt()) for (j in 0..3) drawRect(if ((i + j) % 2 == 0) Color(0xFF9AA1A7) else Color(0xFFDDE1E4), Offset(i * q, j * q), Size(q, q)) }
+        else -> Box(Modifier.height(24.dp), Alignment.Center) { Icon(when (b) { Backdrop.MAP -> Ico.MAP; Backdrop.PHOTO -> Ico.IMAGE; else -> Ico.CAMERA }, 22.dp, ink) }
     }
 }
 

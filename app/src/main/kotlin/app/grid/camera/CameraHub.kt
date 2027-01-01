@@ -60,8 +60,8 @@ class CameraHub(private val ctx: Context, private val store: Store, private val 
                 CameraCharacteristics.LENS_FACING_BACK -> "Traseira"; CameraCharacteristics.LENS_FACING_FRONT -> "Frontal"; else -> "Externa"
             }
             val sizes = c.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)?.getOutputSizes(SurfaceTexture::class.java)?.toList().orEmpty()
-            CamInfo(id, "$n ($id)", c.get(CameraCharacteristics.SENSOR_ORIENTATION) ?: 0, sizes)
-        }
+            CamInfo(id, n, c.get(CameraCharacteristics.SENSOR_ORIENTATION) ?: 0, sizes)
+        }.let { l -> l.map { k -> val same = l.filter { it.name == k.name }; if (same.size > 1) k.copy(name = "${k.name} ${same.indexOf(k) + 1}") else k } }
     }.getOrDefault(emptyList())
 
     fun info(id: String?): CamInfo? = list().let { l -> l.firstOrNull { it.id == id } ?: l.firstOrNull() }

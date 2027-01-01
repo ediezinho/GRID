@@ -14,7 +14,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -59,9 +58,9 @@ fun TripsScreen(onBack: () -> Unit, onShare: (List<TripMeta>) -> Unit = {}, open
     val days = remember(found) { TripLog.days(found) }
     if (panel) Sheet("Filtrar trajetos", { panel = false }) {
         Heading("Período"); Choice(TripPeriod.entries, period, { it.label }, { period = it })
-        Heading("Distância"); Choice(listOf(0, 5, 20, 100), minKm, { if (it == 0) "Qualquer" else "Mais de $it km" }, { minKm = it })
+        Heading("Distância"); Steps(listOf(0, 5, 20, 100), minKm, { if (it == 0) "Todas" else "+ de $it km" }, { minKm = it }, "Distância")
         Toggle("Só com arrancada", "Trajetos em que o PITDASH cronometrou uma saída ou retomada", accel) { accel = it }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Action("Ver ${found.size} ${if (found.size == 1) "trajeto" else "trajetos"}", { panel = false }); if (f.count > 0) Action("Limpar", { period = TripPeriod.ALL; minKm = 0; accel = false }, primary = false) }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Action("Ver ${found.size} ${if (found.size == 1) "trajeto" else "trajetos"}", { panel = false }, Modifier.weight(1f)); if (f.count > 0) Action("Limpar", { period = TripPeriod.ALL; minKm = 0; accel = false }, primary = false) }
     }
     Frame("Trajetos", onBack, {
         Tap(Ico.STAR, if (fav) "Mostrar todos" else "Só favoritos", { fav = !fav }, tint = if (fav) c.accentText else c.dim)
@@ -142,7 +141,7 @@ fun TripScreen(meta: TripMeta, onShare: (TripMeta, Piece) -> Unit = { _, _ -> },
         val p = pts
         if (p == null) { Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator(color = c.accent) }; return@Frame }
         Dim("${TripLog.longDate(m.startedAt)}, das ${hour(m.startedAt)} às ${hour(m.endedAt)}" + if (m.car.isNotBlank()) " · ${m.car}" else "", Modifier.padding(start = 6.dp, bottom = 10.dp))
-        Choice(listOf(0, 1, 2), tab, { listOf("Mapa", "Gráficos", "Arrancada")[it] }, { tab = it }); note?.let { Text(it, Modifier.padding(top = 8.dp), color = c.accentText) }
+        Choice(listOf(0, 1, 2), tab, { listOf("Mapa", "Gráficos", "Arrancada")[it] }, { tab = it }, Modifier.widthIn(max = 620.dp)); note?.let { Text(it, Modifier.padding(top = 8.dp), color = c.accentText) }
         Spacer(Modifier.height(10.dp))
         when (tab) {
             0 -> {
@@ -191,13 +190,8 @@ internal fun ColumnScope.TripCharts(p: List<TripPoint>, cursor: Int, onCursor: (
     if (all.isEmpty() || p.size < 2) { Empty(Ico.CHART, "Sem dados", "Este trajeto não tem leituras"); return }
     var on by remember { mutableStateOf(all.take(3).map { it.name }.toSet()) }
     var from by remember { mutableFloatStateOf(0f) }; var zoom by remember { mutableFloatStateOf(1f) }
-    @OptIn(ExperimentalLayoutApi::class)
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { all.forEach { s ->
-        val k = s.name in on
-        Row(Modifier.clip(RoundedCornerShape(9.dp)).background(if (k) c.raised else c.card).clickable { on = if (k) on - s.name else on + s.name }.padding(horizontal = 11.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(9.dp).clip(RoundedCornerShape(5.dp)).background(if (k) s.color else c.line)); Text("  ${s.name}", color = if (k) c.text else c.dim, fontSize = 13.sp)
-        }
-    } }
+    // Legenda e liga/desliga no mesmo lugar: a bolinha tem a cor da linha no gráfico.
+    Tiles(all, { it.name in on }, { it.name }, { s -> on = if (s.name in on) on - s.name else on + s.name }, multi = true, min = 92.dp, slim = true) { s, _ -> Box(Modifier.size(9.dp).clip(RoundedCornerShape(5.dp)).background(if (s.name in on) s.color else c.dim.copy(alpha = 0.5f))) }
     val total = p.last().t.toFloat().coerceAtLeast(1f); val span = total / zoom; val start = from * (total - span)
     val i = if (cursor in p.indices) cursor else p.size / 2
     Box(Modifier.weight(1f).fillMaxWidth().padding(vertical = 10.dp).clip(RoundedCornerShape(16.dp)).background(c.card).padding(12.dp)) {
@@ -222,7 +216,7 @@ internal fun ColumnScope.TripCharts(p: List<TripPoint>, cursor: Int, onCursor: (
         }
     }
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Tap(Ico.MINUS, "Reduzir", { zoom = (zoom / 2).coerceAtLeast(1f) }); Slider(from, { from = it }, Modifier.weight(1f), enabled = zoom > 1f); Tap(Ico.PLUS, "Ampliar", { zoom = (zoom * 2).coerceAtMost(64f) })
+        Tap(Ico.MINUS, "Reduzir", { zoom = (zoom / 2).coerceAtLeast(1f) }); Wave(from, { from = it }, "Posição no gráfico", Modifier.weight(1f), enabled = zoom > 1f); Tap(Ico.PLUS, "Ampliar", { zoom = (zoom * 2).coerceAtMost(64f) })
     }
     @OptIn(ExperimentalLayoutApi::class)
     FlowRow(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {

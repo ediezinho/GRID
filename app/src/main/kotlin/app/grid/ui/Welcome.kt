@@ -283,7 +283,7 @@ private fun LookStep(onBack: () -> Unit, onNext: () -> Unit) {
     val g = LocalGraph.current; val s by g.store.state.collectAsState()
     Page("Deixe com a sua cara", onBack, "A cor vale para o painel, o mapa e o seu card.") {
         PlayerCard(); ColorPicker(s.accent) { v -> g.store.update { it.copy(accent = v) } }
-        Heading("Tema"); Choice(ThemeMode.entries, s.theme, { it.label }, { v -> g.store.update { it.copy(theme = v) } })
+        Heading("Tema"); ThemePick(s.theme) { v -> g.store.update { it.copy(theme = v) } }
         Pill("Continuar", onNext)
     }
 }

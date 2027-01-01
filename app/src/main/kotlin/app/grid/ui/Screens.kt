@@ -22,7 +22,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -125,11 +124,11 @@ fun LinkScreen(onBack: () -> Unit) = Frame("Conexão", onBack) {
             }
             Text(t, fontWeight = FontWeight.Bold, fontSize = 18.sp, color = if (st is ObdState.Failed) c.warn else c.text); Dim(d)
             if (s.adapter != null) Row(Modifier.padding(top = 10.dp), Arrangement.spacedBy(8.dp)) {
-                Action("Reconectar", { g.drive.reconnect() }, icon = Ico.REFRESH, primary = false)
-                Action("Desconectar", { g.store.update { it.copy(adapter = null) }; g.drive.disconnect() }, primary = false)
+                Action("Reconectar", { g.drive.reconnect() }, Modifier.weight(1f), Ico.REFRESH, primary = false)
+                Action("Desconectar", { g.store.update { it.copy(adapter = null) }; g.drive.disconnect() }, Modifier.weight(1f), primary = false)
             }
         }
-        if (!granted) Panel { Text("O PITDASH precisa do Bluetooth para falar com o leitor."); Spacer(Modifier.height(10.dp)); Action("Permitir Bluetooth", { ask.launch(Scanner.permissions) }) }
+        if (!granted) Panel { Text("O PITDASH precisa do Bluetooth para falar com o leitor."); Spacer(Modifier.height(10.dp)); Action("Permitir Bluetooth", { ask.launch(Scanner.permissions) }, Modifier.fillMaxWidth(), Ico.BLUETOOTH) }
         else {
             Heading("Aparelhos por perto")
             if (found.isEmpty()) Dim("Procurando. Deixe o leitor no conector com a chave ligada. Se pedir senha, tente 1234 ou 0000.", size = 14)
@@ -141,11 +140,12 @@ fun LinkScreen(onBack: () -> Unit) = Frame("Conexão", onBack) {
                 }
             } }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Action("Leitor Wi-Fi", { wifi = true }, icon = Ico.WIFI, primary = false)
-            Action("Demonstração", { use(Adapter(LinkKind.DEMO, "demo", "Demonstração")) }, icon = Ico.PLAY, primary = false)
+        Heading("Outros jeitos")
+        Panel(pad = 8.dp) {
+            Item(Ico.WIFI, "Leitor Wi-Fi", "Conecte pelo endereço dele", onClick = { wifi = true }); Line()
+            Item(Ico.PLAY, "Demonstração", "Um carro simulado, sem mexer nos seus recordes", onClick = { use(Adapter(LinkKind.DEMO, "demo", "Demonstração")) })
         }
-        Dim("A demonstração usa um carro simulado. Ela não mexe nos seus recordes. O leitor OBD2 atende um aparelho por vez: se a multimídia estiver conectada, o celular não consegue, e vice-versa.")
+        Dim("O leitor OBD2 atende um aparelho por vez: se a multimídia estiver conectada, o celular não consegue, e vice-versa.")
     }
 }
 
@@ -185,7 +185,7 @@ private fun CustomPidSheet(onClose: () -> Unit) {
         Field("Nome", n, { n = it.take(40) }); Field("Comando em hexadecimal (ex.: 22 1101)", cmd, { cmd = it.take(16) }, error = cmd.isNotBlank() && pid.copy(formula = "A").toDef() == null)
         Field("Fórmula (ex.: (A*256+B)/4)", f, { f = it }, error = Formula.parse(f) == null)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Field("Unidade", u, { u = it.take(8) }, Modifier.weight(1f)); Field("Mínimo", lo, { lo = it }, Modifier.weight(1f), true); Field("Máximo", hi, { hi = it }, Modifier.weight(1f), true) }
-        Action("Salvar", { g.store.update { it.copy(customPids = it.customPids + pid) }; onClose() }, enabled = n.isNotBlank() && pid.toDef() != null && pid.max > pid.min)
+        Action("Salvar", { g.store.update { it.copy(customPids = it.customPids + pid) }; onClose() }, Modifier.fillMaxWidth(), enabled = n.isNotBlank() && pid.toDef() != null && pid.max > pid.min)
     }
 }
 
@@ -211,8 +211,8 @@ fun DiagScreen(onBack: () -> Unit) = Frame("Diagnóstico", onBack) {
     Scroll {
         if (online == null) { Empty(Ico.WRENCH, "Sem contato com a ECU", "Conecte o leitor e ligue a chave para ler os códigos"); return@Scroll }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Action(if (rep == null) "Ler códigos" else "Ler de novo", ::read, icon = Ico.REFRESH, enabled = !busy)
-            if (rep?.codes?.isNotEmpty() == true) Action("Apagar", { ask = true }, icon = Ico.TRASH, danger = true, enabled = !busy)
+            Action(if (rep == null) "Ler códigos" else "Ler de novo", ::read, Modifier.weight(1f), Ico.REFRESH, enabled = !busy)
+            if (rep?.codes?.isNotEmpty() == true) Action("Apagar códigos", { ask = true }, Modifier.weight(1f), Ico.TRASH, primary = false, danger = true, enabled = !busy)
             if (busy) CircularProgressIndicator(Modifier.size(24.dp), color = c.accent, strokeWidth = 3.dp)
         }
         msg?.let { Text(it, fontWeight = FontWeight.SemiBold) }
@@ -249,10 +249,10 @@ fun RoutesScreen(onBack: () -> Unit, open: (Route) -> Unit) {
         Panel {
             if (draft == null) {
                 Text("Criar na hora", fontWeight = FontWeight.Bold, fontSize = 17.sp); Dim("Marque a largada onde você está, dirija até o fim e marque a chegada.")
-                Spacer(Modifier.height(10.dp)); Action("Marcar largada aqui", { g.drive.startDraft() }, icon = Ico.FLAG, enabled = fix != null); if (fix == null) Dim("Esperando o GPS", Modifier.padding(top = 6.dp))
+                Spacer(Modifier.height(10.dp)); Action("Marcar largada aqui", { g.drive.startDraft() }, Modifier.fillMaxWidth(), Ico.FLAG, enabled = fix != null); if (fix == null) Dim("Esperando o GPS", Modifier.padding(top = 6.dp))
             } else {
                 Text("Largada marcada", fontWeight = FontWeight.Bold, fontSize = 17.sp); Dim("Dirija o trajeto. Terminando perto da largada, vira circuito.")
-                Spacer(Modifier.height(10.dp)); Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Action("Marcar chegada", { naming = true }, icon = Ico.CHECK); Action("Cancelar", { g.drive.cancelDraft() }, primary = false) }
+                Spacer(Modifier.height(10.dp)); Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Action("Cancelar", { g.drive.cancelDraft() }, Modifier.weight(1f), primary = false); Action("Marcar chegada", { naming = true }, Modifier.weight(1.4f), Ico.FLAG) }
             }
         }
         if (routes.isEmpty()) Dim("Você também pode abrir um trajeto gravado e transformá-lo em percurso, ou importar o de um amigo.", size = 14)
@@ -291,7 +291,8 @@ fun RouteScreen(route: Route, onBack: () -> Unit, onRace: () -> Unit) {
         val dots = remember(route) { listOf(MapDot(route.points.last(), c.warn), MapDot(route.points.first(), Color(0xFF17B45B))) }
         val times: @Composable ColumnScope.() -> Unit = {
             Action("Correr", { g.drive.arm(route); onRace() }, Modifier.fillMaxWidth(), Ico.PLAY)
-            Row(Modifier.clip(RoundedCornerShape(10.dp)).clickable { val p = route.points.first(); runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("geo:${p.lat},${p.lon}?q=${p.lat},${p.lon}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) { Icon(Ico.NAVIGATE, 18.dp, c.accentText); Text("  Ir até a largada com Waze ou Maps", color = c.accentText) }
+            Action("Ir até a largada", { val p = route.points.first(); runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("geo:${p.lat},${p.lon}?q=${p.lat},${p.lon}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }, Modifier.fillMaxWidth().padding(top = 8.dp), Ico.NAVIGATE, primary = false)
+            Dim("Abre no Waze, no Maps ou no seu app de mapas", Modifier.padding(top = 6.dp, bottom = 6.dp))
             if (mine.isEmpty()) Dim("Ninguém marcou tempo aqui ainda. O melhor vira fantasma para os próximos.", size = 14)
             mine.take(30).forEachIndexed { i, r -> Row(Modifier.fillMaxWidth().padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("${i + 1}", Modifier.width(30.dp), color = if (i == 0) c.accentText else c.dim, fontWeight = FontWeight.Bold, fontSize = 18.sp)
@@ -347,7 +348,7 @@ private fun FuelSheet(car: GarageCar, log: List<FuelEntry>, onClose: () -> Unit,
             val fix = if (full && last?.full == true) FuelLog.correction(car.info.fuelCorrection, l, car.litersSinceFill) else null
             g.store.update { x -> Garage.edit(x.copy(fuel = x.fuel + e, fuelPrice = p), car.id) { k -> k.copy(litersSinceFill = if (full) 0.0 else k.litersSinceFill, info = if (fix != null) k.info.copy(fuelCorrection = fix) else k.info) } }
             onNote(if (fix != null) "Salvo. O cálculo de consumo foi ajustado pela bomba em ${num((fix / car.info.fuelCorrection - 1) * 100, 1)}%" else "Abastecimento salvo"); onClose()
-        }, enabled = o != null && o > 0 && !odoBad && l != null && l in 0.5..300.0 && p != null && p in 0.5..50.0)
+        }, Modifier.fillMaxWidth(), enabled = o != null && o > 0 && !odoBad && l != null && l in 0.5..300.0 && p != null && p in 0.5..50.0)
     }
 }
 
@@ -357,9 +358,9 @@ private fun FuelSheet(car: GarageCar, log: List<FuelEntry>, onClose: () -> Unit,
 fun PresetsScreen(onBack: () -> Unit) {
     val g = LocalGraph.current; val c = LocalColors.current; val s by g.store.state.collectAsState(); var naming by remember { mutableStateOf(false) }; var apply by remember { mutableStateOf<Preset?>(null) }
     if (naming) Prompt("Salvar painel atual", "Nome do preset", "", "Salvar", { naming = false }) { g.store.savePreset(it) }
-    apply?.let { p -> Confirm("Usar \"${p.name}\"?", "As páginas, a cor e o tema atuais serão trocados. Salve o painel atual antes se quiser voltar a ele.", "Usar", { apply = null }) { g.store.applyPreset(p) } }
+    apply?.let { p -> Confirm("Usar \"${p.name}\"?", "As páginas, a cor e o tema atuais serão trocados. Salve o painel atual antes se quiser voltar a ele.", "Usar", { apply = null }, danger = false) { g.store.applyPreset(p) } }
     Frame("Presets", onBack) { Scroll {
-        Action("Salvar painel atual", { naming = true }, icon = Ico.SAVE)
+        Action("Salvar painel atual", { naming = true }, Modifier.fillMaxWidth(), Ico.SAVE)
         s.presets.forEach { p -> Panel(onClick = { apply = p }) { Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(34.dp).clip(RoundedCornerShape(9.dp)).background(Color(p.accent.toInt()))); Column(Modifier.weight(1f).padding(horizontal = 14.dp)) { Text(p.name, fontWeight = FontWeight.Bold); Dim("${p.pages.joinToString(", ") { it.name }} · ${p.theme.label}") }
             if (!p.id.startsWith("f_")) Tap(Ico.TRASH, "Apagar", { g.store.update { x -> x.copy(presets = x.presets.filterNot { it.id == p.id }) } }, size = 18.dp, tint = c.dim)
@@ -374,25 +375,21 @@ fun SettingsScreen(onBack: () -> Unit, onJoin: () -> Unit = {}) = Frame("Ajustes
     val cam = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> if (ok) g.store.update { it.copy(autoRecord = true) } else msg = "Sem permissão de câmera não dá para gravar" }
     Scroll {
         msg?.let { Text(it, color = c.accentText) }
-        val session by g.account.session.collectAsState(); var out by remember { mutableStateOf(false) }; if (out) LeaveAccount { out = false }
-        Panel { Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f).padding(end = 12.dp)) { Heading("Conta"); Dim(session?.let { k -> k.username?.let { "@$it" } ?: s.profile.name.ifBlank { "Você entrou" } } ?: "Você está usando sem conta") }
-            if (session != null) Action("Sair da conta", { out = true }, primary = false) else Action("Entrar", onJoin)
-        } }
+        val session by g.account.session.collectAsState()
+        Panel {
+            Heading("Conta"); Dim(session?.let { k -> k.username?.let { "@$it" } ?: s.profile.name.ifBlank { "Você entrou" } } ?: "Você está usando sem conta", Modifier.padding(bottom = 12.dp), size = 14)
+            if (session != null) LeaveAccount() else Action("Entrar ou criar conta", onJoin, Modifier.fillMaxWidth(), Ico.USER)
+        }
         Panel { Heading("Cor"); Spacer(Modifier.height(10.dp)); ColorPicker(s.accent) { v -> g.store.update { it.copy(accent = v) } } }
         Panel {
-            Heading("Tema"); Spacer(Modifier.height(10.dp)); Choice(ThemeMode.entries, s.theme, { it.label }, { v -> g.store.update { it.copy(theme = v) } })
-            Dim(when (s.theme) {
-                ThemeMode.HEADLIGHT -> "No Android Auto, escurece quando você acende o farol. Na multimídia, segue o modo noturno do sistema: funciona se ela tiver o fio de iluminação ligado."
-                ThemeMode.SUN -> "Escurece no pôr do sol do lugar onde você está, pelo GPS."; else -> "Fica sempre assim."
-            }, Modifier.padding(top = 10.dp))
+            Heading("Tema"); Spacer(Modifier.height(10.dp)); ThemePick(s.theme) { v -> g.store.update { it.copy(theme = v) } }
         }
         Panel {
             Heading("Direção")
             Toggle("Gravar trajetos sozinho", "Da partida do motor até desligar", s.autoTrip) { v -> g.store.update { it.copy(autoTrip = v) } }
             Toggle("Manter a tela ligada", null, s.keepScreenOn) { v -> g.store.update { it.copy(keepScreenOn = v) } }
             Toggle("Espelhar para o para-brisa", "Deite o celular no painel à noite e leia pelo reflexo", s.mirrorHud) { v -> g.store.update { it.copy(mirrorHud = v) } }
-            Row(verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text("Zerar força G"); Dim("Com o carro parado e o aparelho fixo") }; Action("Zerar", { g.drive.gmeter.calibrate(); msg = "Força G zerada" }, primary = false) }
+            Setting("Zerar força G", "Com o carro parado e o aparelho fixo", "Zerar") { g.drive.gmeter.calibrate(); msg = "Força G zerada" }
         }
         Panel {
             Heading("Notificações")
@@ -404,24 +401,24 @@ fun SettingsScreen(onBack: () -> Unit, onJoin: () -> Unit = {}) = Frame("Ajustes
             Heading("Câmera")
             Toggle("Gravar cada trajeto em vídeo", "Blocos de 3 minutos, sem som. Os mais antigos são apagados", s.autoRecord) { v -> if (v && !g.camera.allowed()) cam.launch(android.Manifest.permission.CAMERA) else g.store.update { it.copy(autoRecord = v) } }
             val cams = remember { g.camera.list() }
-            if (cams.size > 1) { Dim("Câmera usada na gravação", Modifier.padding(vertical = 6.dp)); Choice(cams, cams.firstOrNull { it.id == s.recordCamera } ?: cams.first(), { it.name }, { v -> g.store.update { it.copy(recordCamera = v.id) } }) }
-            Dim("Espaço máximo", Modifier.padding(vertical = 6.dp)); Choice(listOf(2, 4, 8, 16, 32), s.recordCapGb, { "$it GB" }, { v -> g.store.update { it.copy(recordCapGb = v) } })
+            if (cams.size > 1) { Dim("Câmera usada na gravação", Modifier.padding(top = 10.dp, bottom = 8.dp)); Choice(cams, cams.firstOrNull { it.id == s.recordCamera } ?: cams.first(), { it.name }, { v -> g.store.update { it.copy(recordCamera = v.id) } }) }
+            Dim("Espaço máximo para os vídeos", Modifier.padding(top = 16.dp, bottom = 8.dp)); Steps(listOf(2, 4, 8, 16, 32), s.recordCapGb, { "$it GB" }, { v -> g.store.update { it.copy(recordCapGb = v) } }, "Espaço máximo para os vídeos")
             val vids = remember { g.camera.dir.listFiles { f -> f.name.endsWith(".mp4") }.orEmpty().sortedByDescending { it.lastModified() } }
-            if (vids.isNotEmpty()) { Heading("Últimos vídeos"); vids.take(6).forEach { f -> Row(Modifier.fillMaxWidth().clickable { share(ctx, f, "video/mp4") }.padding(vertical = 9.dp)) { Text(dateTime(f.lastModified()), Modifier.weight(1f)); Dim("${f.length() / 1_000_000} MB") } } }
+            if (vids.isNotEmpty()) { Spacer(Modifier.height(16.dp)); Heading("Últimos vídeos"); vids.take(6).forEach { f -> Row(Modifier.fillMaxWidth().clickable { share(ctx, f, "video/mp4") }.padding(vertical = 9.dp)) { Text(dateTime(f.lastModified()), Modifier.weight(1f)); Dim("${f.length() / 1_000_000} MB") } } }
         }
         Panel {
             Heading("Mapa")
             var mb by remember { mutableStateOf<Long?>(null) }; LaunchedEffect(Unit) { mb = withContext(Dispatchers.IO) { g.tiles.diskBytes() / 1_000_000 } }
-            Row(verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text("Mapa salvo no aparelho"); Dim("${mb ?: "…"} MB. Por onde você passa fica disponível sem internet") }; Action("Limpar", { scope.launch(Dispatchers.IO) { g.tiles.clearDisk(); mb = 0 } }, primary = false) }
+            Setting("Mapa salvo no aparelho", "${mb ?: "…"} MB. Por onde você passa fica disponível sem internet", "Limpar") { scope.launch(Dispatchers.IO) { g.tiles.clearDisk(); mb = 0 } }
         }
         Panel {
-            Heading("Sobre"); Dim("PITDASH ${BuildConfig.VERSION_NAME}. Mapa © colaboradores do OpenStreetMap, servido por OpenFreeMap. Fonte Saira (OFL), ícones Lucide (ISC).", Modifier.padding(vertical = 6.dp))
+            Heading("Sobre"); Spacer(Modifier.height(6.dp)); val crash = remember { CrashLog.file(ctx).exists() }
             when (val u = up) {
-                is UpdateState.Available -> { Text("Versão ${u.info.version} disponível", fontWeight = FontWeight.Bold); if (u.info.notes.isNotBlank()) Dim(u.info.notes); Spacer(Modifier.height(8.dp)); Action("Baixar e instalar", { Updater.install(ctx, g.scope, u.info) }, icon = Ico.DOWNLOAD) }
-                is UpdateState.Downloading -> Text("Baixando ${(u.progress * 100).toInt()}%"); is UpdateState.Message -> Text(u.text); UpdateState.Checking -> Text("Verificando"); UpdateState.None -> Unit
+                is UpdateState.Available -> Column(Modifier.padding(vertical = 8.dp), Arrangement.spacedBy(8.dp)) { Text("Versão ${u.info.version} disponível", fontWeight = FontWeight.Bold); if (u.info.notes.isNotBlank()) Dim(u.info.notes); Action("Baixar e instalar", { Updater.install(ctx, g.scope, u.info) }, Modifier.fillMaxWidth(), Ico.DOWNLOAD) }
+                else -> if (Updater.enabled) Item(Ico.REFRESH, "Procurar atualização", when (u) { is UpdateState.Downloading -> "Baixando ${(u.progress * 100).toInt()}%"; is UpdateState.Message -> u.text; UpdateState.Checking -> "Verificando"; else -> "Você está na versão ${BuildConfig.VERSION_NAME}" }, onClick = { Updater.check(ctx, g.scope, false) })
             }
-            if (Updater.enabled && up !is UpdateState.Available) Action("Procurar atualização", { Updater.check(ctx, g.scope, false) }, icon = Ico.REFRESH, primary = false)
-            if (remember { CrashLog.file(ctx).exists() }) Action("Enviar relatório de falha", { share(ctx, CrashLog.file(ctx), "text/plain") }, Modifier.padding(top = 8.dp), Ico.WARN, primary = false)
+            if (crash) { if (Updater.enabled) Line(); Item(Ico.WARN, "Enviar relatório de falha", "O app fechou sozinho uma vez. O relatório ajuda a corrigir", onClick = { share(ctx, CrashLog.file(ctx), "text/plain") }) }
+            Dim("PITDASH ${BuildConfig.VERSION_NAME}. Mapa © colaboradores do OpenStreetMap, servido por OpenFreeMap. Fonte Saira (OFL), ícones Lucide (ISC).", Modifier.padding(top = 10.dp), size = 12)
         }
     }
 }

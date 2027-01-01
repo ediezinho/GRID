@@ -1,15 +1,22 @@
 package app.grid.ui
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.background
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -42,12 +49,12 @@ fun CardEditor(pageId: String, card: CardSpec, onClose: () -> Unit) {
     Sheet(card.title(), onClose) {
         if (card.type == CardType.SENSOR) {
             val def = card.sensor?.let { Sensors[it] }
-            Action("Trocar sensor", { picking = true }, Modifier.fillMaxWidth(), Ico.REFRESH, primary = false)
+            Panel(pad = 0.dp) { Item(def?.ico() ?: Ico.LIST, def?.name ?: "Sensor", "Trocar sensor", onClick = { picking = true }) }
             Heading("Visual")
-            Choice(Viz.entries, card.viz, { it.label }, { v -> val (w, h) = sizeFor(CardType.SENSOR, v); set { it.copy(viz = v, w = if (it.viz == v) it.w else w, h = if (it.viz == v) it.h else h) } })
+            Picker(Viz.entries, card.viz, { it.label }, mark = { v, t -> VizMark(v, t) }, onPick = { v -> val (w, h) = sizeFor(CardType.SENSOR, v); set { it.copy(viz = v, w = if (it.viz == v) it.w else w, h = if (it.viz == v) it.h else h) } })
             if (card.isL) {
                 Heading("Espaço livre do L")
-                Choice(Notch.entries, card.notch, { it.label }, { v -> set { it.copy(notch = v) } })
+                Picker(Notch.entries, card.notch, { it.label }, mark = { n, t -> NotchMark(n, t) }, onPick = { v -> set { it.copy(notch = v) } })
                 Dim("No modo de edição, arraste outros cards para dentro desse espaço. Eles se ajustam sozinhos.")
                 Heading("Espessura")
                 Choice(listOf(0, 1, 2), card.thick, { listOf("Fina", "Média", "Grossa")[it] }, { v -> set { it.copy(thick = v) } })
@@ -65,7 +72,7 @@ fun CardEditor(pageId: String, card: CardSpec, onClose: () -> Unit) {
         if (card.type == CardType.MAP) {
             Heading("Aproximação")
             var z by remember(card.id) { mutableFloatStateOf(card.zoom) }
-            Slider(z, { z = it }, valueRange = 13f..18f, onValueChangeFinished = { set { it.copy(zoom = z) } })
+            Wave(z, { z = it }, "Aproximação do mapa", range = 13f..18f) { set { it.copy(zoom = z) } }
             Toggle("Girar com o carro", "Desligado, o norte fica sempre para cima", card.headingUp) { v -> set { it.copy(headingUp = v) } }
         }
         if (card.type == CardType.SHIFT) {
@@ -84,25 +91,49 @@ fun CardEditor(pageId: String, card: CardSpec, onClose: () -> Unit) {
             else Choice(cams, cams.firstOrNull { it.id == card.camera } ?: cams.first(), { it.name }, { v -> set { it.copy(camera = v.id) } })
         }
         Heading("Tamanho")
-        Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-            Stepper("Largura", card.w, 1..6) { v -> set { it.copy(w = v) } }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Stepper("Largura", card.w, 1..6, Modifier.weight(1f)) { v -> set { it.copy(w = v) } }
+            Stepper("Altura", card.h, 1..6, Modifier.weight(1f)) { v -> set { it.copy(h = v) } }
         }
-        Stepper("Altura", card.h, 1..6) { v -> set { it.copy(h = v) } }
         Heading(if (card.type == CardType.SHIFT) "Cor do ícone" else "Cor deste card")
         ColorPicker(card.color ?: s.accent) { v -> set { it.copy(color = if (v == s.accent) null else v) } }
-        if (card.color != null) Action("Usar a cor do app", { set { it.copy(color = null) } }, primary = false)
+        if (card.color != null) Action("Usar a cor do app", { set { it.copy(color = null) } }, Modifier.fillMaxWidth(), Ico.PALETTE, primary = false)
         val page = s.pages.firstOrNull { it.id == pageId }?.cards.orEmpty()
         val holder = page.firstOrNull { it.id == card.inside && it.isL }
-        if (holder != null) Action("Tirar de dentro do L", { g.store.dropCard(pageId, card.id, null, false); onClose() }, icon = Ico.MOVE, primary = false)
-        else page.filter { it.isL && CardTree.drop(page, card.id, it.id, true) !== page }.forEach { l -> Action("Colocar dentro do L de ${l.title()}", { g.store.dropCard(pageId, card.id, l.id, true); onClose() }, icon = Ico.MOVE, primary = false) }
-        if (moving) { Heading("Mover para"); Choice(s.pages.filter { it.id != pageId }, null, { it?.name ?: "" }, { p -> p?.let { g.store.moveCard(pageId, it.id, card.id) }; onClose() }) }
-        @OptIn(ExperimentalLayoutApi::class)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (s.pages.size > 1 && !moving) Action("Mover", { moving = true }, primary = false)
-            Action("Duplicar", { g.store.addCard(pageId, card.copy(id = newId())); onClose() }, primary = false)
-            Action("Remover", { g.store.removeCard(pageId, card.id); onClose() }, danger = true)
+        if (holder != null) Action("Tirar de dentro do L", { g.store.dropCard(pageId, card.id, null, false); onClose() }, Modifier.fillMaxWidth(), Ico.MOVE, primary = false)
+        else page.filter { it.isL && CardTree.drop(page, card.id, it.id, true) !== page }.forEach { l -> Action("Colocar dentro do L de ${l.title()}", { g.store.dropCard(pageId, card.id, l.id, true); onClose() }, Modifier.fillMaxWidth(), Ico.MOVE, primary = false) }
+        if (moving) { Heading("Mover para"); Picker(s.pages.filter { it.id != pageId }, null, { it.name }, { p -> g.store.moveCard(pageId, p.id, card.id); onClose() }, hint = "Escolha a página") }
+        Spacer(Modifier.height(2.dp))
+        Tools(
+            if (s.pages.size > 1) Tool(Ico.MOVE, "Mover") { moving = !moving } else null,
+            Tool(Ico.COPY, "Duplicar") { g.store.addCard(pageId, card.copy(id = newId())); onClose() },
+            Tool(Ico.TRASH, "Remover", true) { g.store.removeCard(pageId, card.id); onClose() },
+        )
+    }
+}
+
+/** Miniatura de cada visual, para escolher pelo desenho. */
+@Composable
+internal fun VizMark(v: Viz, tint: Color) { if (v == Viz.ELL) return Icon(Ico.ELL, 24.dp, tint)
+    Canvas(Modifier.size(24.dp)) {
+        val u = size.width / 24f; fun st(w: Float) = Stroke(w * u, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        val soft = tint.copy(alpha = 0.35f)
+        when (v) {
+            Viz.GAUGE -> { drawArc(tint, 135f, 270f, false, Offset(3 * u, 3 * u), Size(18 * u, 18 * u), style = st(2.2f)); drawLine(tint, Offset(12 * u, 12 * u), Offset(16.5f * u, 8 * u), 2.2f * u, StrokeCap.Round) }
+            Viz.ARC -> { drawArc(soft, 180f, 180f, false, Offset(3 * u, 6 * u), Size(18 * u, 18 * u), style = st(3.6f)); drawArc(tint, 180f, 115f, false, Offset(3 * u, 6 * u), Size(18 * u, 18 * u), style = st(3.6f)) }
+            Viz.BAR -> { drawLine(soft, Offset(4 * u, 12 * u), Offset(20 * u, 12 * u), 6 * u, StrokeCap.Round); drawLine(tint, Offset(4 * u, 12 * u), Offset(13 * u, 12 * u), 6 * u, StrokeCap.Round) }
+            Viz.NUMBER -> for (x in listOf(3f, 13.5f)) drawRoundRect(tint, Offset(x * u, 5 * u), Size(7.5f * u, 14 * u), androidx.compose.ui.geometry.CornerRadius(3.4f * u), style = st(2.2f))
+            Viz.GRAPH -> drawPath(Path().apply { moveTo(3 * u, 17 * u); lineTo(8 * u, 10 * u); lineTo(13 * u, 14 * u); lineTo(21 * u, 5 * u) }, tint, style = st(2.2f))
+            Viz.LEDS -> for (i in 0..3) drawCircle(if (i < 3) tint else soft, 2.4f * u, Offset((3.6f + i * 5.6f) * u, 12 * u))
+            Viz.ELL -> Unit
         }
     }
+}
+
+/** Onde fica o espaço livre do L. */
+@Composable
+private fun NotchMark(n: Notch, tint: Color) = Canvas(Modifier.size(24.dp)) {
+    val u = size.width / 24f; for (x in 0..1) for (y in 0..1) { val free = (x == 0) == n.left && (y == 0) == n.top; drawRoundRect(if (free) tint.copy(alpha = 0.3f) else tint, Offset((3 + x * 9.5f) * u, (3 + y * 9.5f) * u), Size(8.5f * u, 8.5f * u), androidx.compose.ui.geometry.CornerRadius(2 * u), style = if (free) Stroke(1.5f * u) else androidx.compose.ui.graphics.drawscope.Fill) }
 }
 
 @Composable
@@ -172,6 +203,6 @@ fun PageEditor(onGo: (String) -> Unit, onClose: () -> Unit) {
                 if (s.pages.size > 1) Tap(Ico.TRASH, "Apagar ${p.name}", { g.store.update { st -> st.copy(pages = st.pages.filterNot { it.id == p.id }) } }, size = 18.dp, tint = c.warn)
             }
         }
-        Action("Nova página", { val id = newId(); g.store.update { st -> st.copy(pages = st.pages + DashPage(id, "Página ${st.pages.size + 1}", emptyList())) }; onGo(id); onClose() }, icon = Ico.PLUS)
+        Action("Nova página", { val id = newId(); g.store.update { st -> st.copy(pages = st.pages + DashPage(id, "Página ${st.pages.size + 1}", emptyList())) }; onGo(id); onClose() }, Modifier.fillMaxWidth(), Ico.PLUS)
     }
 }

@@ -10,6 +10,7 @@ import android.graphics.drawable.ColorDrawable
 import android.os.Build
 import android.view.Window
 import android.view.WindowManager
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -17,6 +18,8 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -30,6 +33,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import app.grid.core.model.ThemeMode
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -47,15 +53,16 @@ import androidx.core.view.WindowInsetsControllerCompat
 fun Tap(i: Ico, label: String, onClick: () -> Unit, modifier: Modifier = Modifier, tint: Color = LocalColors.current.text, size: Dp = 22.dp, box: Dp = 48.dp, fill: Boolean = false) =
     Box(modifier.size(box).clip(CircleShape).clickable(role = Role.Button, onClickLabel = label, onClick = onClick), Alignment.Center) { Icon(i, size, tint, label, fill = fill) }
 
+/** primary enche com a cor do app; só uma por grupo. danger sem primary fica em vermelho suave, para apagar e remover. */
 @Composable
 fun Action(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, icon: Ico? = null, primary: Boolean = true, danger: Boolean = false, enabled: Boolean = true) {
-    val c = LocalColors.current
-    val bg = when { danger -> c.warn; primary -> c.accent; else -> c.raised }; val fg = when { danger -> Color.White; primary -> c.onAccent; else -> c.text }
-    Row(modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp)).background(if (enabled) bg else c.raised).clickable(enabled, role = Role.Button, onClick = onClick).padding(horizontal = 18.dp, vertical = 10.dp),
+    val c = LocalColors.current; val src = remember { MutableInteractionSource() }
+    val bg = when { danger && primary -> c.warn; danger -> mix(c.card, c.warn, 0.12f); primary -> c.accent; else -> c.raised }; val fg = when { danger && primary -> Color.White; danger -> c.warn; primary -> c.onAccent; else -> c.text }
+    Row(modifier.heightIn(min = 50.dp).press(src).clip(RoundedCornerShape(14.dp)).background(if (enabled) bg else c.raised).clickable(src, LocalIndication.current, enabled, role = Role.Button, onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp),
         Arrangement.Center, Alignment.CenterVertically) {
         val k = if (enabled) fg else c.dim
         if (icon != null) { Icon(icon, 20.dp, k); Spacer(Modifier.width(9.dp)) }
-        Text(text, color = k, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(text, color = k, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, lineHeight = 19.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
     }
 }
 
@@ -76,23 +83,16 @@ fun Stat(label: String, value: String, modifier: Modifier = Modifier, unit: Stri
 }
 
 @Composable
-fun <T> Choice(options: List<T>, selected: T, label: (T) -> String, onPick: (T) -> Unit, modifier: Modifier = Modifier) {
-    val c = LocalColors.current
-    @OptIn(ExperimentalLayoutApi::class)
-    FlowRow(modifier, Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp)) {
-        options.forEach { o ->
-            val on = o == selected
-            Box(Modifier.heightIn(min = 42.dp).clip(RoundedCornerShape(10.dp)).background(if (on) c.accent else c.raised).clickable(role = Role.RadioButton) { onPick(o) }.padding(horizontal = 14.dp, vertical = 9.dp), Alignment.Center) {
-                Text(label(o), color = if (on) c.onAccent else c.text, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, fontSize = 14.sp)
-            }
-        }
-    }
+fun Toggle(title: String, sub: String?, on: Boolean, onChange: (Boolean) -> Unit) = Row(Modifier.fillMaxWidth().toggleable(on, role = Role.Switch, onValueChange = onChange).heightIn(min = 52.dp).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Column(Modifier.weight(1f).padding(end = 14.dp)) { Text(title, fontWeight = FontWeight.SemiBold); if (sub != null) Dim(sub) }
+    Knob(on)
 }
 
+/** Linha de ajuste com um botão pequeno no fim. */
 @Composable
-fun Toggle(title: String, sub: String?, on: Boolean, onChange: (Boolean) -> Unit) = Row(Modifier.fillMaxWidth().clickable(role = Role.Switch) { onChange(!on) }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-    Column(Modifier.weight(1f).padding(end = 12.dp)) { Text(title); if (sub != null) Dim(sub) }
-    Switch(on, onChange)
+fun Setting(title: String, sub: String?, action: String, onClick: () -> Unit) = Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+    Column(Modifier.weight(1f).padding(end = 14.dp)) { Text(title, fontWeight = FontWeight.SemiBold); if (sub != null) Dim(sub) }
+    Action(action, onClick, Modifier.widthIn(min = 92.dp), primary = false)
 }
 
 @Composable
@@ -132,10 +132,12 @@ fun fullScreen(w: Window) {
     WindowCompat.getInsetsController(w, w.decorView).apply { systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE; hide(WindowInsetsCompat.Type.systemBars()) }
 }
 
+/** hold: para o que não tem volta, confirma segurando. danger = false para trocas que não apagam nada. */
 @Composable
-fun Confirm(title: String, text: String, action: String, onDismiss: () -> Unit, onYes: () -> Unit) = Sheet(title, onDismiss) {
+fun Confirm(title: String, text: String, action: String, onDismiss: () -> Unit, danger: Boolean = true, hold: Boolean = false, onYes: () -> Unit) = Sheet(title, onDismiss) {
     Dim(text, size = 15)
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { Action(action, { onYes(); onDismiss() }, danger = true); Action("Cancelar", onDismiss, primary = false) }
+    if (hold) { HoldButton(action, { onYes(); onDismiss() }, icon = Ico.TRASH); Action("Cancelar", onDismiss, Modifier.fillMaxWidth(), primary = false) }
+    else Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { Action("Cancelar", onDismiss, Modifier.weight(1f), primary = false); Action(action, { onYes(); onDismiss() }, Modifier.weight(1f), danger = danger) }
 }
 
 @Composable
@@ -147,38 +149,52 @@ fun Prompt(title: String, label: String, initial: String, action: String, onDism
     Sheet(title, onDismiss) {
         OutlinedTextField(t, { if (it.text.length <= 60) t = it }, Modifier.fillMaxWidth().focusRequester(focus), label = { Text(label) }, singleLine = true, shape = RoundedCornerShape(12.dp),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { done() }))
-        Action(action, ::done, enabled = blank || t.text.isNotBlank())
+        Action(action, ::done, Modifier.fillMaxWidth(), enabled = blank || t.text.isNotBlank())
         LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ColorPicker(selected: Long, onPick: (Long) -> Unit) {
+fun ColorPicker(selected: Long, onPick: (Long) -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
     val c = LocalColors.current
-    @OptIn(ExperimentalLayoutApi::class)
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Swatches.forEach { s ->
-            Box(Modifier.size(44.dp).clip(CircleShape).background(Color(s.toInt())).border(if (s == selected) 3.dp else 1.dp, if (s == selected) c.text else c.line, CircleShape)
-                .clickable(role = Role.RadioButton, onClickLabel = "Escolher cor") { onPick(s) }, Alignment.Center) {
-                if (s == selected) Icon(Ico.CHECK, 20.dp, if (gridColors(Color(s.toInt()), true).onAccent == Color.White) Color.White else Color.Black, "Cor atual")
+    // Linhas completas de ponta a ponta, sem sobra à direita.
+    BoxWithConstraints(Modifier.fillMaxWidth()) { val cols = if (maxWidth >= 620.dp) 12 else 6; val dot = if (maxWidth < 290.dp) 36.dp else 44.dp
+        Column(Modifier.widthIn(max = 720.dp), Arrangement.spacedBy(12.dp)) { Swatches.chunked(cols).forEach { l -> Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) { l.forEach { s ->
+            val on = s == selected; val k by androidx.compose.animation.core.animateDpAsState(if (on) 4.dp else 0.dp, label = "cor")
+            Box(Modifier.size(dot).border(2.dp, if (on) c.text else Color.Transparent, CircleShape).padding(k).clip(CircleShape).background(Color(s.toInt())).border(1.dp, c.line, CircleShape)
+                .selectable(on, role = Role.RadioButton) { onPick(s) }.semantics { contentDescription = if (on) "Cor atual" else "Escolher cor" }, Alignment.Center) {
+                if (on) Icon(Ico.CHECK, 18.dp, if (gridColors(Color(s.toInt()), true).onAccent == Color.White) Color.White else Color.Black)
             }
-        }
+        } } } }
     }
     val hsv = remember(selected) { FloatArray(3).also { android.graphics.Color.colorToHSV(selected.toInt(), it) } }
     var hue by remember(selected) { mutableFloatStateOf(hsv[0]) }
     Dim("Ajuste fino da cor")
-    Slider(hue, { hue = it }, valueRange = 0f..360f, onValueChangeFinished = { onPick(android.graphics.Color.HSVToColor(floatArrayOf(hue, hsv[1].coerceAtLeast(0.6f), hsv[2].coerceAtLeast(0.7f))).toLong() and 0xFFFFFFFFL) },
-        colors = SliderDefaults.colors(thumbColor = Color.hsv(hue.coerceIn(0f, 359.9f), 0.9f, 1f)),
-        track = { Box(Modifier.fillMaxWidth().height(14.dp).clip(CircleShape).background(androidx.compose.ui.graphics.Brush.horizontalGradient((0..6).map { Color.hsv(it * 59.9f, 0.85f, 1f) }))) })
+    HueBar(hue, { hue = it }) { onPick(android.graphics.Color.HSVToColor(floatArrayOf(hue, hsv[1].coerceAtLeast(0.6f), hsv[2].coerceAtLeast(0.7f))).toLong() and 0xFFFFFFFFL) }
 }
 
+/** Tema, com o que cada um faz logo embaixo. */
 @Composable
-fun Stepper(label: String, value: Int, range: IntRange, onChange: (Int) -> Unit) = Row(verticalAlignment = Alignment.CenterVertically) {
-    Text(label, Modifier.widthIn(min = 70.dp))
-    Tap(Ico.MINUS, "Diminuir $label", { onChange((value - 1).coerceIn(range)) })
-    Text("$value", fontWeight = FontWeight.Bold, fontSize = 18.sp)
-    Tap(Ico.PLUS, "Aumentar $label", { onChange((value + 1).coerceIn(range)) })
+fun ThemePick(theme: ThemeMode, onPick: (ThemeMode) -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Choice(ThemeMode.entries, theme, { it.label }, onPick, icon = { when (it) { ThemeMode.DARK -> Ico.MOON; ThemeMode.LIGHT -> Ico.SUN; ThemeMode.HEADLIGHT -> Ico.CAR; ThemeMode.SUN -> Ico.SUNSET } })
+    Dim(when (theme) {
+        ThemeMode.HEADLIGHT -> "No Android Auto, escurece quando você acende o farol. No celular e na multimídia, segue o modo escuro do sistema."
+        ThemeMode.SUN -> "Escurece no pôr do sol do lugar onde você está, pelo GPS."; ThemeMode.DARK -> "Fica sempre escuro."; ThemeMode.LIGHT -> "Fica sempre claro."
+    })
+}
+
+/** Número com menos e mais, num bloco só. */
+@Composable
+fun Stepper(label: String, value: Int, range: IntRange, modifier: Modifier = Modifier, onChange: (Int) -> Unit) {
+    val c = LocalColors.current
+    Column(modifier, Arrangement.spacedBy(6.dp)) {
+        Dim(label)
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.well).border(1.dp, c.line, RoundedCornerShape(14.dp)), verticalAlignment = Alignment.CenterVertically) {
+            Tap(Ico.MINUS, "Diminuir $label", { onChange((value - 1).coerceIn(range)) }, tint = if (value > range.first) c.text else c.dim.copy(alpha = 0.5f))
+            Text("$value", Modifier.weight(1f), fontWeight = FontWeight.Bold, fontSize = 18.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            Tap(Ico.PLUS, "Aumentar $label", { onChange((value + 1).coerceIn(range)) }, tint = if (value < range.last) c.text else c.dim.copy(alpha = 0.5f))
+        }
+    }
 }
 
 @Composable

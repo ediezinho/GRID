@@ -33,7 +33,7 @@ data class DriverProfile(
     val level: Int = 0, val accent: Long = 0,
 )
 
-@Serializable enum class ThemeMode(val label: String) { DARK("Escuro"), LIGHT("Claro"), HEADLIGHT("Farol / sistema"), SUN("Pôr do sol") }
+@Serializable enum class ThemeMode(val label: String) { DARK("Escuro"), LIGHT("Claro"), HEADLIGHT("Farol"), SUN("Pôr do sol") }
 
 @Serializable enum class LinkKind(val label: String) { CLASSIC("Bluetooth"), BLE("Bluetooth LE"), WIFI("Wi-Fi"), DEMO("Demonstração") }
 

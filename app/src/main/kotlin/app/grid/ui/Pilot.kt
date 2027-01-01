@@ -26,6 +26,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -68,13 +69,13 @@ fun PilotScreen(onBack: () -> Unit, onJoin: () -> Unit = {}, onSearch: () -> Uni
 
         Heading("Garagem")
         cars.forEach { k -> CarRow(k, Garage.tag(cars, k), k.id == s.car.id, { edit = k.id }) { g.drive.useCar(k.id); shown = k.id } }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { Action("Estou em outro carro", { pane = Pane.OTHER }, Modifier.weight(1.25f), primary = false); Action("Novo carro", { pane = Pane.ADD }, Modifier.weight(1f), Ico.PLUS, primary = false) }
+        Tools(Tool(Ico.CAR, "Estou em outro carro") { pane = Pane.OTHER }, Tool(Ico.PLUS, "Novo carro") { pane = Pane.ADD })
 
         if (car.best.isNotEmpty()) Panel { Heading(if (cars.size > 1) "Melhores marcas no ${car.info.model}" else "Melhores marcas"); AccelTimer.keys.mapNotNull { car.best[it] }.forEach { a -> Row(Modifier.fillMaxWidth().padding(vertical = 6.dp)) { Text(AccelTimer.label(a.key), Modifier.weight(1f), color = c.dim); Dim(date(a.at) + "   "); Text("${num(a.seconds, 2)} s", fontWeight = FontWeight.Bold) } } }
         Heading("Amigos")
         if (s.friends.isEmpty()) Dim("Procure pelo @ ou mande seu card no WhatsApp. Com um amigo aqui vocês comparam tempos, e os percursos que ele enviar viram fantasma para você.", size = 14)
         s.friends.forEach { f -> CallingCard(f.profile, f.photo, onClick = { versus = f }) }
-        Action("Procurar pilotos", onSearch, icon = Ico.SEARCH, primary = false)
+        Action("Procurar pilotos", onSearch, Modifier.fillMaxWidth(), Ico.SEARCH, primary = false)
     } }
 }
 
@@ -113,7 +114,7 @@ internal fun CarFields(f: CarForm, details: Boolean) {
     var open by remember { mutableStateOf(details) }; val gap = Arrangement.spacedBy(8.dp)
     Row(horizontalArrangement = gap) { Field("Marca", f.brand, { f.brand = it.take(20) }, Modifier.weight(1f)); Field("Modelo", f.model, { f.model = it.take(24) }, Modifier.weight(1f)) }
     Row(horizontalArrangement = gap) { Field("Ano", f.year, { f.year = it.take(4) }, Modifier.weight(1f), true, f.badYear); Field("Potência (cv)", f.cv, { f.cv = it.take(4) }, Modifier.weight(1f), true, f.badCv) }
-    if (!open) Action("Motor, peso e combustível", { open = true }, icon = Ico.DOWN, primary = false)
+    if (!open) Action("Motor, peso e combustível", { open = true }, Modifier.fillMaxWidth(), Ico.DOWN, primary = false)
     else {
         Row(horizontalArrangement = gap) { Field("Motor (litros)", f.liters, { f.liters = it.take(6) }, Modifier.weight(1f), true, f.badLiters); Field("Corte (rpm)", f.red, { f.red = it.take(5) }, Modifier.weight(1f), true, f.badRed) }
         Row(horizontalArrangement = gap) { Field("Peso (kg)", f.kg, { f.kg = it.take(4) }, Modifier.weight(1f), true, f.badKg); Field("Tanque (L)", f.tank, { f.tank = it.take(4) }, Modifier.weight(1f), true, f.badTank) }
@@ -132,10 +133,10 @@ fun CarSheet(car: GarageCar?, onClose: () -> Unit) {
         if (car != null && !car.mine) Field(noteLabel(car.use), note, { note = it.take(40) })
         val built = f.build()
         Action("Salvar", { g.store.update { x -> if (car == null) Garage.add(x, GarageCar(newId(), built!!)) else Garage.edit(x, car.id) { it.copy(info = built!!, note = note.trim()) } }; g.account.syncSoon(); onClose() }, Modifier.fillMaxWidth(), enabled = built != null)
-        if (car != null) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (car.mine && seat != "P1") Action("Tornar P1", { g.store.update { Garage.promote(it, car.id) }; g.account.syncSoon(); onClose() }, primary = false)
-            if (Garage.removable(s, car.id)) Action("Apagar carro", { gone = true }, icon = Ico.TRASH, primary = false)
-        }
+        if (car != null) Tools(
+            if (car.mine && seat != "P1") Tool(Ico.STAR, "Tornar P1") { g.store.update { Garage.promote(it, car.id) }; g.account.syncSoon(); onClose() } else null,
+            if (Garage.removable(s, car.id)) Tool(Ico.TRASH, "Apagar carro", true) { gone = true } else null,
+        )
     }
 }
 
@@ -185,28 +186,30 @@ fun CropSheet(b: Bitmap, onClose: () -> Unit, onDone: (Bitmap) -> Unit) = Sheet(
     }, Modifier.fillMaxWidth())
 }
 
-/** Foto grande com o lápis, usada no perfil e na primeira configuração. */
+/** Foto grande com trocar e, ao lado, o X vermelho que remove. Usada no perfil e na primeira configuração. */
 @Composable
 internal fun PhotoEdit(name: String, onError: (String) -> Unit) {
-    val g = LocalGraph.current; val c = LocalColors.current; val photo by g.account.photo.collectAsState(); val open = rememberPhotoPick(onError)
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-        Box(Modifier.size(108.dp, 96.dp).clip(Slant).background(c.accent).clickable(onClickLabel = "Trocar foto", onClick = open), Alignment.Center) { photo?.let { Image(remember(it) { it.asImageBitmap() }, "Sua foto", Modifier.fillMaxSize(), contentScale = ContentScale.Crop) } ?: Text(initials(name), color = c.onAccent, fontFamily = Display, fontWeight = FontWeight.Black, fontSize = 38.sp) }
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Action(if (photo == null) "Colocar foto" else "Trocar foto", open, icon = Ico.IMAGE, primary = false)
-            if (photo != null) Action("Remover foto", { g.scope.launch { attempt { g.account.clearPhoto() }?.let(onError) } }, primary = false)
-        }
+    val g = LocalGraph.current; val c = LocalColors.current; val photo by g.account.photo.collectAsState(); val open = rememberPhotoPick(onError); var drop by remember { mutableStateOf(false) }
+    if (drop) Confirm("Remover a foto?", "No lugar dela aparecem as suas iniciais. Dá para colocar outra quando quiser.", "Remover", { drop = false }) { g.scope.launch { attempt { g.account.clearPhoto() }?.let(onError) } }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Box(Modifier.padding(end = 4.dp).size(108.dp, 96.dp).clip(Slant).background(c.accent).clickable(onClickLabel = "Trocar foto", onClick = open), Alignment.Center) { photo?.let { Image(remember(it) { it.asImageBitmap() }, "Sua foto", Modifier.fillMaxSize(), contentScale = ContentScale.Crop) } ?: Text(initials(name), color = c.onAccent, fontFamily = Display, fontWeight = FontWeight.Black, fontSize = 38.sp) }
+        Action(if (photo == null) "Colocar foto" else "Trocar foto", open, Modifier.weight(1f, fill = false), Ico.IMAGE, primary = false)
+        if (photo != null) Box(Modifier.size(50.dp).clip(RoundedCornerShape(14.dp)).background(mix(c.card, c.warn, 0.12f)).clickable(role = Role.Button, onClickLabel = "Remover foto") { drop = true }, Alignment.Center) { Icon(Ico.CLOSE, 20.dp, c.warn, "Remover foto") }
     }
 }
 
+/** Sair pede para segurar, e diz o que acontece antes. */
 @Composable
-internal fun LeaveAccount(onClose: () -> Unit) { val g = LocalGraph.current; Confirm("Sair da conta?", "O app volta para a tela de entrada. Seus trajetos, carros e marcas continuam guardados neste aparelho.", "Sair", onClose) { g.account.leave() } }
+internal fun LeaveAccount(onDone: () -> Unit = {}) { val g = LocalGraph.current
+    HoldButton("Segure para sair da conta", { onDone(); g.account.leave() }, icon = Ico.EXIT)
+    Dim("O app volta para a tela de entrada. Trajetos, carros e marcas continuam guardados neste aparelho.", Modifier.padding(top = 8.dp))
+}
 
 @Composable
 fun ProfileSheet(onClose: () -> Unit) {
     val g = LocalGraph.current; val c = LocalColors.current; val scope = rememberCoroutineScope(); val s by g.store.state.collectAsState(); val session by g.account.session.collectAsState()
-    var n by remember { mutableStateOf(s.profile.name) }; var user by remember { mutableStateOf(session?.username.orEmpty()) }; var msg by remember { mutableStateOf<String?>(null) }; var busy by remember { mutableStateOf(false) }; var out by remember { mutableStateOf(false) }; var erase by remember { mutableStateOf(false) }
-    if (out) LeaveAccount { out = false }
-    if (erase) Confirm("Apagar a conta?", "Seu perfil, sua foto e o link do card somem do servidor na hora, sem volta. O que está neste aparelho continua aqui.", "Apagar conta", { erase = false }) { scope.launch { busy = true; val e = attempt { g.account.erase() }; busy = false; if (e == null) onClose() else msg = e } }
+    var n by remember { mutableStateOf(s.profile.name) }; var user by remember { mutableStateOf(session?.username.orEmpty()) }; var msg by remember { mutableStateOf<String?>(null) }; var busy by remember { mutableStateOf(false) }; var erase by remember { mutableStateOf(false) }
+    if (erase) Confirm("Apagar a conta?", "Seu perfil, sua foto e o link do card somem do servidor na hora, sem volta. O que está neste aparelho continua aqui.", "Segure para apagar a conta", { erase = false }, hold = true) { scope.launch { busy = true; val e = attempt { g.account.erase() }; busy = false; if (e == null) onClose() else msg = e } }
     Sheet("Seu perfil", onClose) {
         PhotoEdit(n) { msg = it }
         Field("Seu nome ou apelido", n, { n = it.take(30) })
@@ -222,7 +225,8 @@ fun ProfileSheet(onClose: () -> Unit) {
         session?.let { k ->
             Toggle("Meu card abre por link", "Quem tiver o link vê seu nome, foto, carros e marcas. Trajetos nunca aparecem", k.public) { on -> scope.launch { msg = if (on && k.username == null) "Escolha um nome de usuário primeiro" else attempt { g.account.setPublic(on); g.account.syncSoon() } } }
             Toggle("Aparecer na busca", "Qualquer pessoa com conta acha você pelo @ e vê o mesmo card", k.listed) { on -> scope.launch { msg = if (on && k.username == null) "Escolha um nome de usuário primeiro" else attempt { g.account.setListed(on) } } }
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { Action("Sair da conta", { out = true }, primary = false); Action("Apagar conta", { erase = true }, primary = false) }
+            Line(0.dp); Heading("Conta"); Column { LeaveAccount(onClose) }
+            Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(14.dp)).clickable(role = Role.Button) { erase = true }, Alignment.Center) { Text("Apagar conta", color = c.warn, fontWeight = FontWeight.SemiBold) }
         }
     }
 }
@@ -260,7 +264,7 @@ private fun VersusSheet(f: Friend, onClose: () -> Unit) {
         CallingCardBig(f.profile, f.photo)
         if (mine.size > 1) { Dim("Seu carro"); Choice(mine, x, { "${Garage.tag(mine, it)} · ${it.info.model}" }, { a = it.id }) }
         if (theirs.size > 1) { Dim("Carro de ${f.profile.name}"); Choice(theirs, y, { "${Garage.tag(theirs, it)} · ${it.info.model}" }, { b = it.id }) }
-        Versus(x, y); Action("Remover amigo", { g.store.update { k -> k.copy(friends = k.friends.filterNot { it.profile.id == f.profile.id }) }; onClose() }, primary = false)
+        Versus(x, y); Action("Remover amigo", { g.store.update { k -> k.copy(friends = k.friends.filterNot { it.profile.id == f.profile.id }) }; onClose() }, Modifier.fillMaxWidth(), Ico.TRASH, primary = false, danger = true)
     }
 }
 

@@ -366,6 +366,19 @@ class ScreensTest {
         listOf(Triple("a", 1, 0xFFE10600), Triple("b", 5, 0xFFFFFFFF), Triple("c", 9, 0xFFFFD600), Triple("d", 14, 0xFF39E75F), Triple("e", 120, 0xFF7C5CFF), Triple("f", 9999, 0L), Triple("g", 0, 0xFF9AA4AC)).forEachIndexed { i, (u, l, a) -> CallingCard(p.copy(name = if (i == 2) "Nome bem comprido que não cabe" else "Piloto $u", username = "piloto.$u", level = l, accent = a), null, own = if (i % 2 == 0) fakePhoto() else null) }
     } } }
 
+    private fun press(t: String) { rule.onAllNodes(androidx.compose.ui.test.hasText(t) and androidx.compose.ui.test.hasClickAction())[0].performClick(); rule.runOnIdle { }; repeat(6) { rule.mainClock.advanceTimeBy(150) } }
+    private fun again(name: String) { repeat(6) { rule.mainClock.advanceTimeBy(150); Thread.sleep(30) }; val v = org.robolectric.shadows.ShadowDialog.getLatestDialog()?.window?.decorView ?: rule.activity.window.decorView; val b = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888); rule.runOnUiThread { v.draw(android.graphics.Canvas(b)) }; System.getProperty("grid.shots")?.let { d -> File(d, "$name.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) } } }
+
+    /** As telas com mais escolhas, de ponta a ponta, em celular. */
+    @Test @Config(qualifiers = "w411dp-h891dp-port-xhdpi") fun editorCelular() { val p = g.store.state.value.pages[0]; val k = p.cards.first { it.sensor == S.RPM }; shot("70b_editor", dark = false, accent = 0xFF2E36FF) { CardEditor(p.id, g.store.state.collectAsState().value.pages[0].cards.first { it.id == k.id }) {} }; press("Velocímetro"); again("70c_editor_lista"); press("Barra"); kotlin.test.assertEquals(Viz.BAR, g.store.state.value.pages[0].cards.first { it.id == k.id }.viz) }
+    @Test @Config(qualifiers = "w411dp-h1500dp-port-xhdpi") fun editorInteiro() { val p = g.store.state.value.pages[0]; shot("70d_editor_inteiro", accent = 0xFF2E36FF) { CardEditor(p.id, p.cards.first { it.sensor == S.RPM }) {} } }
+    @Test @Config(qualifiers = "w411dp-h2300dp-port-xhdpi") fun ajustesInteiro() = shot("70e_ajustes", dark = false, accent = 0xFF2E36FF) { SettingsScreen({}) }
+    @Test @Config(qualifiers = "w411dp-h2300dp-port-xhdpi") fun ajustesEscuro() = shot("70f_ajustes_escuro", accent = 0xFF2E36FF) { SettingsScreen({}) }
+    @Test @Config(qualifiers = "w411dp-h891dp-port-xhdpi") fun compartilharAbas() { val m = trip(); shot("70g_fundo", dark = false, accent = 0xFF2E36FF) { ShareScreen(listOf(m), Piece.MAP, {}) }; press("Peças"); again("70h_pecas"); press("Textos"); again("70i_textos") }
+    @Test @Config(qualifiers = "w411dp-h891dp-port-xhdpi") fun conexaoCelular() { g.store.update { it.copy(adapter = Adapter(LinkKind.CLASSIC, "x", "OBDII")) }; shot("70j_conexao", accent = 0xFF2E36FF) { LinkScreen({}) } }
+    /** Tela estreita com letra grande: nada pode derrubar nem sumir. */
+    @Test @Config(qualifiers = "w320dp-h1900dp-port-xhdpi") fun letraGrande() = shot("70k_letra_grande", accent = 0xFF2E36FF) { val d = androidx.compose.ui.platform.LocalDensity.current; androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(d.density, 1.5f)) { SettingsScreen({}) } }
+
     /** O mapa da apresentação. Com -Dgrid.shots=PASTA sai intro_mapa.png; depois: ffmpeg -i intro_mapa.png -c:v libwebp -quality 80 app/src/main/res/drawable-nodpi/intro_mapa.webp */
     @Test fun introMapa() {
         val b = kotlinx.coroutines.runBlocking { app.grid.map.MapPainter.paint(g.tiles, StageMap.center, StageMap.ZOOM, 1f, StageMap.SIZE, app.grid.map.MapStyle.of(true)) }.bitmap; check(b.width == StageMap.SIZE)

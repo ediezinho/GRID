@@ -79,6 +79,7 @@ class AccountTest {
         fun last() = rule.onAllNodes(m).let { all -> all[all.fetchSemanticsNodes().size - 1] }
         frames(); runCatching { last().performScrollTo() }; frames(); last().performClick(); frames()
     }
+    private fun hold(t: String) { val n = rule.onNode(see(t)); runCatching { n.performScrollTo() }; repeat(4) { rule.mainClock.advanceTimeBy(120) }; n.performTouchInput { down(center) }; rule.mainClock.advanceTimeBy(700); snap("96_sair"); rule.mainClock.advanceTimeBy(1000); /* Se a janela fechou, o toque morreu com ela. */ runCatching { rule.onAllNodes(androidx.compose.ui.test.isRoot())[0].performTouchInput { up() } }; repeat(5) { rule.mainClock.advanceTimeBy(120); Thread.sleep(12) } }
     private fun type(label: String, v: String) { see(label); rule.onAllNodes(hasText(label, substring = true) and hasSetTextAction())[0].performTextReplacement(v); repeat(4) { rule.mainClock.advanceTimeBy(150); Thread.sleep(15) } }
 
     /** O caminho inteiro da primeira vez, com o dedo: apresentação, conta, nome, carro, cor e painel. */
@@ -121,7 +122,7 @@ class AccountTest {
     @Test fun sairVoltaParaAEntrada() {
         val g = graph(); runBlocking { g.account.login(); g.account.setUsername("ana.souza") }; g.store.update { it.copy(onboarded = true, accent = 0xFF2E9BFF, profile = it.profile.copy(name = "Ana Souza")) }; val car = g.store.state.value.car.id
         show(g) { val s by g.store.state.collectAsState(); if (s.gate) Root(g) else SettingsScreen({}) }
-        see("@ana.souza"); assertTrue(rule.onAllNodes(hasText("apresentação", substring = true)).fetchSemanticsNodes().isEmpty()); snap("95_ajustes_conta"); tap("Sair da conta"); see("volta para a tela de entrada"); snap("96_sair"); tap("Sair")
+        see("@ana.souza"); assertTrue(rule.onAllNodes(hasText("apresentação", substring = true)).fetchSemanticsNodes().isEmpty()); snap("95_ajustes_conta"); see("volta para a tela de entrada"); hold("Segure para sair da conta")
         see("O painel do seu carro"); assertNull(g.account.session.value); repeat(40) { if (fake.calls("POST /v1/auth/logout") == 0) Thread.sleep(25) }; assertEquals(1, fake.calls("POST /v1/auth/logout"))
         // Fechar e abrir o app continua na entrada.
         g.store.flush(); assertTrue(graph().store.state.value.gate)
@@ -190,6 +191,15 @@ class AccountTest {
 
     @Test fun enviarCardComConta() { val g = graph(); runBlocking { g.account.login(); g.account.setUsername("ana.souza") }; g.store.update { it.copy(profile = it.profile.copy(name = "Ana Souza")) }; show(g) { ShareCardSheet({}) {} }; see("Enviar link"); snap("81_enviar_link") }
     @Test fun perfilComConta() { val g = graph(); runBlocking { g.account.login(); g.account.setUsername("ana.souza") }; show(g, false) { ProfileSheet {} }; see("Meu card abre por link"); snap("82_perfil_conta") }
+
+    /** O X pede confirmação antes de tirar a foto; apagar a conta só vale segurando. */
+    @Test fun tirarFotoEApagarConta() {
+        val g = graph(); runBlocking { g.account.login(); g.account.setUsername("ana.souza"); g.account.setPhoto(picture) }; assertTrue(fake.photo != null); show(g) { ProfileSheet {} }
+        fun x() { val m = androidx.compose.ui.test.hasContentDescription("Remover foto"); rule.onNode(m).performClick(); repeat(4) { rule.runOnIdle { }; rule.mainClock.advanceTimeBy(150) } }
+        x(); see("Remover a foto?"); snap("82b_tirar_foto"); tap("Cancelar"); assertTrue(fake.photo != null); x(); tap("Remover"); repeat(60) { if (fake.photo != null) { rule.runOnIdle { }; rule.mainClock.advanceTimeBy(100); Thread.sleep(20) } }; assertNull(fake.photo); see("Colocar foto")
+        tap("Apagar conta"); see("somem do servidor"); snap("82c_apagar"); rule.onNode(see("Segure para apagar a conta")).performClick(); repeat(4) { rule.mainClock.advanceTimeBy(150) }; assertEquals(0, fake.calls("DELETE /v1/me"), "um toque não apaga")
+        hold("Segure para apagar a conta"); repeat(60) { if (fake.calls("DELETE /v1/me") == 0) { rule.runOnIdle { }; rule.mainClock.advanceTimeBy(100); Thread.sleep(20) } }; assertEquals(1, fake.calls("DELETE /v1/me")); repeat(20) { if (g.account.session.value != null) { rule.mainClock.advanceTimeBy(100); Thread.sleep(20) } }; assertNull(g.account.session.value)
+    }
 
     /** Contra o servidor de verdade rodando aqui: node server/test/app.mjs, e depois -Dgrid.server=http://127.0.0.1:8793. */
     @Test fun servidorDeVerdade() = runBlocking {
