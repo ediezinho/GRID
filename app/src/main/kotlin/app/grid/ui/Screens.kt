@@ -33,7 +33,13 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
@@ -418,6 +424,8 @@ fun SettingsScreen(onBack: () -> Unit, onJoin: () -> Unit = {}) = Frame("Ajustes
                 else -> if (Updater.enabled) Item(Ico.REFRESH, "Procurar atualização", when (u) { is UpdateState.Downloading -> "Baixando ${(u.progress * 100).toInt()}%"; is UpdateState.Message -> u.text; UpdateState.Checking -> "Verificando"; else -> "Você está na versão ${BuildConfig.VERSION_NAME}" }, onClick = { Updater.check(ctx, g.scope, false) })
             }
             if (crash) { if (Updater.enabled) Line(); Item(Ico.WARN, "Enviar relatório de falha", "O app fechou sozinho uma vez. O relatório ajuda a corrigir", onClick = { share(ctx, CrashLog.file(ctx), "text/plain") }) }
+            Line(); Text("Respeite as leis de trânsito", Modifier.padding(top = 14.dp), fontWeight = FontWeight.Bold)
+            Text(buildAnnotatedString { append("Configure o app com o carro parado e dirija com atenção. Quem dirige é o único responsável pelo que faz ao volante e pelo uso do app. O PITDASH não se responsabiliza por multas, acidentes, danos ou qualquer prejuízo. Leia os "); withLink(LinkAnnotation.Url("${BuildConfig.SITE}/termos", TextLinkStyles(SpanStyle(textDecoration = TextDecoration.Underline)))) { append("Termos de uso") }; append(".") }, Modifier.padding(top = 4.dp, bottom = 4.dp), fontSize = 14.sp, lineHeight = 20.sp)
             Dim("PITDASH ${BuildConfig.VERSION_NAME}. Mapa © colaboradores do OpenStreetMap, servido por OpenFreeMap. Fonte Saira (OFL), ícones Lucide (ISC).", Modifier.padding(top = 10.dp), size = 12)
         }
     }

@@ -209,7 +209,7 @@ private fun Page(p: DashPage, edit: Boolean, forced: Shape?, onCard: ((String) -
                         val w by animateDpAsState(it.w.dp, spring(stiffness = 500f), label = "w"); val h by animateDpAsState(it.h.dp, spring(stiffness = 500f), label = "h")
                         val mine = drag == it.card.id
                         Box(Modifier.offset { IntOffset(x.roundToPx(), y.roundToPx()) }.size(w, h).zIndex(if (mine) 2f else 0f)
-                            .graphicsLayer { if (mine) { translationX = off.x; translationY = off.y; scaleX = 1.04f; scaleY = 1.04f; alpha = 0.9f } }.padding(4.dp)
+                            .graphicsLayer { if (mine) { translationX = off.x; translationY = off.y; scaleX = 1.04f; scaleY = 1.04f } }.padding(4.dp)
                             .then(if (onCard != null && !edit) Modifier.pointerInput(it.card.id) { detectTapGestures(onLongPress = { _ -> onCard(it.card.id) }) } else Modifier)) {
                             CardBody(it.card, if (onCard != null && !edit) ({ onCard(it.card.id) }) else null, Modifier.fillMaxSize(), (it.arm - 8).dp, it.full || edit && it.card.isL)
                             if (edit) EditOverlay(p.id, it, slots, shape, { drag = it; if (it == null) off = Offset.Zero }, { o -> off += o }, { off }, onCard, onAdd)

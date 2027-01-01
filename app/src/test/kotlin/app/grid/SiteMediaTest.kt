@@ -151,20 +151,26 @@ class SiteMediaTest {
         race(0); screen { Dash(2) }; film("corrida", 9.0, ::race)
     }
 
-    /** O encaixe: o dedo leva um card para dentro do conta-giros em L e tudo se ajusta. */
+    /** Metade da tela é o radar de análise; na outra, o dedo entra na edição e leva os cards de um lugar para o outro até voltar ao começo. */
     @Test fun encaixe() {
-        fun n(id: String, s: String, w: Int) = CardSpec(id, sensor = s, viz = Viz.NUMBER, w = w, h = 2)
-        g.store.update { it.copy(pages = listOf(DashPage("p", "Meu painel", listOf(CardSpec("L", sensor = S.RPM, viz = Viz.ELL, w = 6, h = 4), n("a", S.V, 2), n("b", S.COOLANT, 2), n("c", S.TRIP_KM, 2))))) }
-        drive(20.0); accent.longValue = 0xFF39E75F; screen { Dash(0) }
-        rule.onNode(androidx.compose.ui.test.hasContentDescription("Editar painel")).performTouchInput { down(center); up() }; repeat(12) { step(33) }
-        val from = Offset(170f, 500f); val to = Offset(620f, 270f); var last = Offset.Zero
-        film("encaixe", 9.5) { i ->
-            val k = i / 85; val f = i % 85 - 20
-            if (k < 3) {
-                val e = (f / 32f).coerceIn(0f, 1f).let { it * it * (3 - 2 * it) }; last = from + (to - from) * e
-                if (f in 0..40) rule.onAllNodes(isRoot())[0].performTouchInput { val p = last * density; finger = p.takeIf { f < 40 }; if (f == 0) down(p) else if (f == 40) up() else moveTo(p) }
+        fun n(id: String, s: String) = CardSpec(id, sensor = s, viz = Viz.NUMBER, w = 1, h = 2)
+        g.store.update { it.copy(pages = listOf(DashPage("p", "Análise", listOf(
+            CardSpec("radar", CardType.CHART, sensors = listOf(S.RPM, S.V, S.THROTTLE, S.LOAD, S.COOLANT), chart = ChartKind.RADAR, w = 3, h = 6),
+            CardSpec("v", sensor = S.V, viz = Viz.GAUGE, w = 2, h = 4), n("a", S.THROTTLE), n("b", S.VOLT), CardSpec("r", sensor = S.RPM, viz = Viz.BAR, w = 3, h = 2))))) }
+        drive(62.0); accent.longValue = 0xFF39E75F; screen { Dash(0) }
+        fun button(name: String) = rule.onNode(androidx.compose.ui.test.hasContentDescription(name))
+        // Centro do card e do lugar onde ele cai, em dp.
+        val moves = listOf(Offset(681f, 231f) to Offset(934f, 143f), Offset(596f, 143f) to Offset(765f, 495f), Offset(681f, 407f) to Offset(765f, 143f), Offset(934f, 319f) to Offset(934f, 143f))
+        val edit = Offset(996f, 25f) * rule.density.density; val grab = Offset(0f, 52f)
+        film("encaixe", 12.5) { i ->
+            when (i) { 52, 346 -> finger = edit; 56 -> button("Editar painel").performTouchInput { down(center); up() }; 350 -> button("Concluir edição").performTouchInput { down(center); up() }; 62, 356 -> finger = null }
+            val k = (i - 84) / 64; val f = (i - 84) % 64
+            if (i >= 84 && k < moves.size && f <= 42) rule.onAllNodes(isRoot())[0].performTouchInput {
+                val e = ((f - 6) / 28f).coerceIn(0f, 1f).let { it * it * (3 - 2 * it) }; val (from, to) = moves[k]
+                val p = (from + grab + (to - from) * e) * density; finger = p.takeIf { f < 42 }; when (f) { 0 -> down(p); 42 -> up(); else -> moveTo(p) }
             }
         }
+        check(g.store.state.value.pages[0].cards.map { it.id } == listOf("radar", "v", "r", "a", "b")) { "um card não caiu no lugar" }
     }
 
     @Test fun cores() {
