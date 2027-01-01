@@ -243,13 +243,14 @@ internal fun usernameFrom(name: String) = app.grid.core.trip.TripLog.fold(name).
 @Composable
 private fun Username(onNext: () -> Unit) {
     val g = LocalGraph.current; val c = LocalColors.current; val scope = rememberCoroutineScope()
-    var u by rememberSaveable { mutableStateOf(usernameFrom(g.store.state.value.profile.name)) }; var free by remember { mutableStateOf<Boolean?>(null) }; var msg by remember { mutableStateOf<String?>(null) }; var busy by remember { mutableStateOf(false) }
+    var u by rememberSaveable { mutableStateOf(usernameFrom(g.store.state.value.profile.name)) }; var free by remember { mutableStateOf<Boolean?>(null) }; var msg by remember { mutableStateOf<String?>(null) }; var busy by remember { mutableStateOf(false) }; var seen by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(u) { free = null; msg = null; if (u.length >= 3) { delay(450); msg = attempt { free = g.account.isFree(u) } } }
-    fun save() { if (free == true && !busy) scope.launch { busy = true; msg = attempt { g.account.setUsername(u); onNext() }; busy = false } }
+    fun save() { if (free == true && !busy) scope.launch { busy = true; msg = attempt { g.account.setUsername(u); if (seen) g.account.setListed(true); onNext() }; busy = false } }
     Page("Escolha seu nome de usuário", null, "Ele aparece no seu card e no link que você manda para os amigos. Dá para trocar depois.") {
         OutlinedTextField(u, { u = it.lowercase().filter { x -> x in 'a'..'z' || x in '0'..'9' || x == '.' || x == '_' }.take(20) }, Modifier.fillMaxWidth(), label = { Text("Nome de usuário") }, prefix = { Text("@", color = c.dim) }, singleLine = true, shape = RoundedCornerShape(12.dp),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii, autoCorrectEnabled = false, imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { save() }))
         if (msg != null) Trouble(msg) else Text(when { u.length < 3 -> "Use de 3 a 20 letras, números, ponto ou _"; free == null -> "Conferindo"; free == true -> "Disponível: pitdash.app/p/$u"; else -> "Este nome já é de outra pessoa" }, color = if (free == true) c.accentText else c.dim, fontSize = 14.sp)
+        Toggle("Aparecer na busca", "Outros pilotos acham você pelo @ e veem seu nome, foto, nível, carros e marcas. Dá para mudar depois", seen) { seen = it }
         Pill(if (busy) "Salvando" else "Continuar", ::save, enabled = free == true && !busy)
     }
 }

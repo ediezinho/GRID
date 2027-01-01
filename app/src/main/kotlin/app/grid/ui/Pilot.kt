@@ -52,7 +52,7 @@ internal suspend fun attempt(f: suspend () -> Unit): String? = try { f(); null }
 private enum class Pane { PROFILE, ADD, OTHER, SHARE }
 
 @Composable
-fun PilotScreen(onBack: () -> Unit, onJoin: () -> Unit = {}) {
+fun PilotScreen(onBack: () -> Unit, onJoin: () -> Unit = {}, onSearch: () -> Unit = {}) {
     val g = LocalGraph.current; val c = LocalColors.current; val s by g.store.state.collectAsState(); val p = s.profile; val cars = p.garage
     val session by g.account.session.collectAsState(); val opt by g.account.options.collectAsState()
     var pane by remember { mutableStateOf<Pane?>(null) }; var edit by remember { mutableStateOf<String?>(null) }; var versus by remember { mutableStateOf<Friend?>(null) }
@@ -61,7 +61,7 @@ fun PilotScreen(onBack: () -> Unit, onJoin: () -> Unit = {}) {
     when (pane) { Pane.PROFILE -> ProfileSheet { pane = null }; Pane.ADD -> CarSheet(null) { pane = null }; Pane.OTHER -> OtherCarSheet { pane = null }; Pane.SHARE -> ShareCardSheet(onJoin) { pane = null }; null -> Unit }
     cars.firstOrNull { it.id == edit }?.let { CarSheet(it) { edit = null } }
     versus?.let { f -> VersusSheet(f) { versus = null } }
-    Frame("Piloto e amigos", onBack, { Tap(Ico.SHARE, "Enviar meu card", { pane = Pane.SHARE }) }) { Scroll {
+    Frame("Piloto e amigos", onBack, { Tap(Ico.SEARCH, "Procurar pilotos", onSearch); Tap(Ico.SHARE, "Enviar meu card", { pane = Pane.SHARE }) }) { Scroll {
         PlayerCard(carId = car.id, onCar = { shown = it })
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { Action("Enviar meu card", { pane = Pane.SHARE }, Modifier.weight(1f), Ico.SHARE); Action("Editar perfil", { pane = Pane.PROFILE }, Modifier.weight(1f), Ico.PENCIL, primary = false) }
         if (session == null && opt?.any == true) Panel(onClick = onJoin) { Row(verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text("Crie sua conta grátis", fontWeight = FontWeight.Bold); Dim("Guarde seu perfil, use em outro aparelho e mande seu card por link") }; Icon(Ico.NEXT, 22.dp) } }
@@ -72,12 +72,9 @@ fun PilotScreen(onBack: () -> Unit, onJoin: () -> Unit = {}) {
 
         if (car.best.isNotEmpty()) Panel { Heading(if (cars.size > 1) "Melhores marcas no ${car.info.model}" else "Melhores marcas"); AccelTimer.keys.mapNotNull { car.best[it] }.forEach { a -> Row(Modifier.fillMaxWidth().padding(vertical = 6.dp)) { Text(AccelTimer.label(a.key), Modifier.weight(1f), color = c.dim); Dim(date(a.at) + "   "); Text("${num(a.seconds, 2)} s", fontWeight = FontWeight.Bold) } } }
         Heading("Amigos")
-        if (s.friends.isEmpty()) Dim("Mande seu card pelo WhatsApp. Quando um amigo abrir o dele aqui, vocês comparam tempos, e os percursos que ele enviar viram fantasma para você.", size = 14)
-        s.friends.forEach { f -> Panel(onClick = { versus = f }) { Row(verticalAlignment = Alignment.CenterVertically) {
-            Avatar(f.profile.name, photo = f.photo)
-            Column(Modifier.weight(1f).padding(horizontal = 12.dp)) { Text(f.profile.name, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis); f.profile.garage.filter { it.mine }.let { l -> Dim("${if (l.size > 1) "P1 · " else ""}${f.profile.main.info.title} · ${f.profile.main.info.powerCv} cv${if (l.size > 1) " · mais ${l.size - 1}" else ""}") } }
-            Stat("0 a 100", f.profile.main.best["0-100"]?.let { num(it.seconds, 1) } ?: "--", unit = "s")
-        } } }
+        if (s.friends.isEmpty()) Dim("Procure pelo @ ou mande seu card no WhatsApp. Com um amigo aqui vocês comparam tempos, e os percursos que ele enviar viram fantasma para você.", size = 14)
+        s.friends.forEach { f -> CallingCard(f.profile, f.photo, onClick = { versus = f }) }
+        Action("Procurar pilotos", onSearch, icon = Ico.SEARCH, primary = false)
     } }
 }
 
@@ -224,6 +221,7 @@ fun ProfileSheet(onClose: () -> Unit) {
         }, Modifier.fillMaxWidth(), enabled = !busy)
         session?.let { k ->
             Toggle("Meu card abre por link", "Quem tiver o link vê seu nome, foto, carros e marcas. Trajetos nunca aparecem", k.public) { on -> scope.launch { msg = if (on && k.username == null) "Escolha um nome de usuário primeiro" else attempt { g.account.setPublic(on); g.account.syncSoon() } } }
+            Toggle("Aparecer na busca", "Qualquer pessoa com conta acha você pelo @ e vê o mesmo card", k.listed) { on -> scope.launch { msg = if (on && k.username == null) "Escolha um nome de usuário primeiro" else attempt { g.account.setListed(on) } } }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { Action("Sair da conta", { out = true }, primary = false); Action("Apagar conta", { erase = true }, primary = false) }
         }
     }
@@ -253,29 +251,13 @@ fun ShareCardSheet(onJoin: () -> Unit, onClose: () -> Unit) {
     }
 }
 
-/** Alguém abriu um link de card: mostra quem é e só entra na lista se a pessoa quiser. */
-@Composable
-fun FriendLinkSheet(username: String, onClose: () -> Unit) {
-    val g = LocalGraph.current; val c = LocalColors.current; val session by g.account.session.collectAsState(); val s by g.store.state.collectAsState()
-    var card by remember { mutableStateOf<PublicCard?>(null) }; var msg by remember { mutableStateOf<String?>(null) }; var turn by remember { mutableIntStateOf(0) }
-    LaunchedEffect(username, turn) { msg = null; msg = attempt { card = g.account.find(username) } }
-    Sheet(card?.profile?.name ?: "@$username", onClose) {
-        val k = card
-        if (k == null) { Dim(msg ?: "Abrindo o card", size = 15); if (msg != null) Action("Tentar de novo", { turn++ }, icon = Ico.REFRESH, primary = false) }
-        else {
-            Row(verticalAlignment = Alignment.CenterVertically) { Avatar(k.profile.name, Modifier.size(56.dp), k.photo); Column(Modifier.padding(start = 14.dp)) { Text("@${k.profile.username}", color = c.accentText, fontWeight = FontWeight.SemiBold); k.profile.garage.forEach { x -> Dim("${Garage.tag(k.profile.garage, x)} · ${x.info.title} · ${x.info.powerCv} cv") } } }
-            if (k.profile.id == session?.id) Dim("Este é o seu card, do jeito que os outros veem.", size = 15)
-            else { Versus(s.profile.main, k.profile.main); val have = s.friends.any { it.profile.id == k.profile.id }; Action(if (have) "Atualizar amigo" else "Adicionar aos amigos", { g.account.befriend(k); onClose() }, Modifier.fillMaxWidth(), Ico.USERS) }
-        }
-    }
-}
-
 @Composable
 private fun VersusSheet(f: Friend, onClose: () -> Unit) {
     val g = LocalGraph.current; val s by g.store.state.collectAsState(); val mine = s.profile.garage; val theirs = f.profile.garage
     var a by remember { mutableStateOf(s.profile.main.id) }; var b by remember { mutableStateOf(f.profile.main.id) }
     val x = mine.firstOrNull { it.id == a } ?: s.profile.main; val y = theirs.firstOrNull { it.id == b } ?: f.profile.main
     Sheet("Você e ${f.profile.name}", onClose) {
+        CallingCardBig(f.profile, f.photo)
         if (mine.size > 1) { Dim("Seu carro"); Choice(mine, x, { "${Garage.tag(mine, it)} · ${it.info.model}" }, { a = it.id }) }
         if (theirs.size > 1) { Dim("Carro de ${f.profile.name}"); Choice(theirs, y, { "${Garage.tag(theirs, it)} · ${it.info.model}" }, { b = it.id }) }
         Versus(x, y); Action("Remover amigo", { g.store.update { k -> k.copy(friends = k.friends.filterNot { it.profile.id == f.profile.id }) }; onClose() }, primary = false)
@@ -283,7 +265,7 @@ private fun VersusSheet(f: Friend, onClose: () -> Unit) {
 }
 
 @Composable
-private fun Versus(a: GarageCar, b: GarageCar) {
+internal fun Versus(a: GarageCar, b: GarageCar) {
     val c = LocalColors.current
     @Composable fun row(n: String, x: Double?, y: Double?, dec: Int, unit: String, low: Boolean) = Row(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
         val win = if (x == null || y == null || x == y) 0 else if ((x < y) == low) 1 else 2

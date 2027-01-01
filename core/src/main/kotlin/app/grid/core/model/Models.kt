@@ -29,6 +29,8 @@ data class DriverProfile(
     /** Somando todos os carros. As marcas de cada carro ficam em [cars]. */
     val topSpeed: Double = 0.0, val best: Map<String, AccelResult> = emptyMap(), val totalKm: Double = 0.0,
     val username: String = "", val cars: List<GarageCar> = emptyList(),
+    /** Nível e cor de outra pessoa, vindos da conta dela. Zero quando não se sabe. */
+    val level: Int = 0, val accent: Long = 0,
 )
 
 @Serializable enum class ThemeMode(val label: String) { DARK("Escuro"), LIGHT("Claro"), HEADLIGHT("Farol / sistema"), SUN("Pôr do sol") }

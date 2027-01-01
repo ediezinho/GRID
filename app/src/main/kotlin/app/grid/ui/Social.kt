@@ -28,6 +28,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.grid.core.model.*
@@ -42,6 +43,32 @@ internal val Slant = GenericShape { s, _ -> val k = s.height * 0.21f; moveTo(k, 
 
 fun initials(name: String): String = name.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }.let { w -> if (w.isEmpty()) "?" else if (w.size == 1) w[0].take(2) else "${w.first()[0]}${w.last()[0]}" }.uppercase()
 
+/** Fundo de todo card de piloto: a cor da pessoa e as faixas de pista, na mesma inclinação do logo. */
+internal fun Modifier.plate(hue: Color, radius: Dp = 20.dp) = clip(RoundedCornerShape(radius)).background(Brush.linearGradient(listOf(mix(Night, hue, 0.42f), mix(Night, hue, 0.10f), Night)))
+    .drawBehind {
+        for (i in 0..2) { val x = size.width * (0.70f + i * 0.13f); val w = size.width * 0.055f; val k = size.height * 0.21f
+            drawPath(Path().apply { moveTo(x + k, 0f); lineTo(x + k + w, 0f); lineTo(x + w - k, size.height); lineTo(x - k, size.height); close() }, hue.copy(alpha = 0.16f - i * 0.045f)) }
+    }
+    .border(1.5.dp, Brush.linearGradient(listOf(hue, hue.copy(alpha = 0.15f))), RoundedCornerShape(radius))
+
+/** A cor da pessoa, clara o bastante para escrever por cima do card. */
+internal fun Color.onPlate() = if (luminanceOk()) this else mix(this, Color.White, 0.35f)
+
+@Composable
+internal fun CardLevel(level: Int, hue: Color, modifier: Modifier = Modifier) = Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+    Text("NÍVEL", color = Soft, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+    Text("$level", color = hue.onPlate(), fontFamily = Display, fontWeight = FontWeight.Black, fontSize = if (level > 999) 24.sp else 34.sp, lineHeight = 36.sp, maxLines = 1)
+}
+
+@Composable
+internal fun CardStats(car: GarageCar) = Row {
+    @Composable fun stat(t: String, v: String, u: String) = Column(Modifier.weight(1f)) {
+        Text(t, color = Soft, fontSize = 12.sp, maxLines = 1)
+        Row { Text(v, Modifier.alignByBaseline(), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 22.sp, maxLines = 1); Text(" $u", Modifier.alignByBaseline(), color = Soft, fontSize = 12.sp, maxLines = 1) }
+    }
+    stat("0 a 100", car.best["0-100"]?.let { num(it.seconds, 1) } ?: "--", "s"); stat("Máxima", if (car.topSpeed > 0) num(car.topSpeed, 0) else "--", "km/h"); stat("Rodados", num(car.km, 0), "km")
+}
+
 /** Cartão de jogador: quem é, com que carro, em que nível e quem corre junto. Escuro nos dois temas, com a cor escolhida pelo piloto. */
 @Composable
 fun PlayerCard(modifier: Modifier = Modifier, carId: String? = null, onCar: ((String) -> Unit)? = null, onClick: (() -> Unit)? = null) {
@@ -50,14 +77,8 @@ fun PlayerCard(modifier: Modifier = Modifier, carId: String? = null, onCar: ((St
     val mine = p.name.ifBlank { "Eu" }
     val level = remember(p.totalKm, p.best, runs, mine) { Level.of(p.totalKm, p.best.size, runs.count { it.driver == mine }) }
     val cars = p.garage; val car = cars.firstOrNull { it.id == carId } ?: s.car; val photo by g.account.photo.collectAsState()
-    val hi = if (c.accent.luminanceOk()) c.accent else mix(c.accent, Color.White, 0.35f)
-    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Brush.linearGradient(listOf(mix(Night, c.accent, 0.42f), mix(Night, c.accent, 0.10f), Night)))
-        .drawBehind {
-            // Faixas de pista ao fundo, na mesma inclinação do logo.
-            for (i in 0..2) { val x = size.width * (0.70f + i * 0.13f); val w = size.width * 0.055f; val k = size.height * 0.21f
-                drawPath(Path().apply { moveTo(x + k, 0f); lineTo(x + k + w, 0f); lineTo(x + w - k, size.height); lineTo(x - k, size.height); close() }, c.accent.copy(alpha = 0.16f - i * 0.045f)) }
-        }
-        .border(1.5.dp, Brush.linearGradient(listOf(c.accent, c.accent.copy(alpha = 0.15f))), RoundedCornerShape(20.dp))
+    val hi = c.accent.onPlate()
+    Column(modifier.fillMaxWidth().plate(c.accent)
         .then(if (onClick != null) Modifier.clickable(onClickLabel = "Abrir piloto e amigos", onClick = onClick) else Modifier).padding(18.dp), Arrangement.spacedBy(14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(74.dp, 66.dp).clip(Slant).background(c.accent), Alignment.Center) {
@@ -70,22 +91,13 @@ fun PlayerCard(modifier: Modifier = Modifier, carId: String? = null, onCar: ((St
                 Text("${if (cars.size > 1) Garage.tag(cars, car) + " · " else ""}${car.info.title}", color = Soft, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text("${car.info.powerCv} cv", color = Soft, fontSize = 14.sp, maxLines = 1)
             }
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("NÍVEL", color = Soft, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                Text("${level.number}", color = hi, fontFamily = Display, fontWeight = FontWeight.Black, fontSize = 34.sp, lineHeight = 36.sp, maxLines = 1)
-            }
+            CardLevel(level.number, c.accent)
         }
         Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Box(Modifier.fillMaxWidth().height(9.dp).clip(Slant).background(Color.White.copy(alpha = 0.14f))) { Box(Modifier.fillMaxHeight().fillMaxWidth(level.progress.coerceIn(0.02f, 1f)).clip(Slant).background(hi)) }
             Text("${num(level.points.toDouble(), 0)} pontos, faltam ${num((level.next - level.points).toDouble(), 0)} para o nível ${level.number + 1}", color = Soft, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        Row {
-            @Composable fun stat(t: String, v: String, u: String) = Column(Modifier.weight(1f)) {
-                Text(t, color = Soft, fontSize = 12.sp, maxLines = 1)
-                Row { Text(v, Modifier.alignByBaseline(), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 22.sp, maxLines = 1); Text(" $u", Modifier.alignByBaseline(), color = Soft, fontSize = 12.sp, maxLines = 1) }
-            }
-            stat("0 a 100", car.best["0-100"]?.let { num(it.seconds, 1) } ?: "--", "s"); stat("Máxima", if (car.topSpeed > 0) num(car.topSpeed, 0) else "--", "km/h"); stat("Rodados", num(car.km, 0), "km")
-        }
+        CardStats(car)
         // P1 é o principal. Tocar mostra as marcas de cada carro.
         if (onCar != null && cars.size > 1) Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) { cars.forEach { k ->
             val on = k.id == car.id

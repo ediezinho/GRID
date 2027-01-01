@@ -14,10 +14,10 @@ import { EMAIL } from "../config";
       <p>A conta serve para levar o seu perfil a outro aparelho e mandar o seu card por link. Guardamos só isto:</p>
       <ul>
         <li><strong>Para entrar:</strong> o seu e-mail, o seu telefone ou o identificador da sua conta Google, conforme o jeito que você escolher. Não existe senha. Guardamos também o modelo dos aparelhos em que você entrou.</li>
-        <li><strong>Seu perfil:</strong> nome, nome de usuário, foto, nível, a lista dos seus carros com melhores tempos, velocidade máxima e quilômetros, e os carros emprestados ou alugados que você cadastrar.</li>
+        <li><strong>Seu perfil:</strong> nome, nome de usuário, foto, nível, a cor que você escolheu no app, a lista dos seus carros com melhores tempos, velocidade máxima e quilômetros, e os carros emprestados ou alugados que você cadastrar.</li>
       </ul>
       <p>Trajetos, localização, percursos, abastecimentos e códigos de falha continuam só no aparelho, mesmo com a conta.</p>
-      <p><strong>Quem vê:</strong> o perfil começa fechado. Quando você envia o link do seu card, quem tiver o link vê nome, nome de usuário, foto, nível, seus carros próprios e as marcas deles. E-mail, telefone, carros emprestados ou alugados e anotações nunca aparecem. Para fechar de novo, desligue "Meu card abre por link" em Editar perfil. As páginas dos cards pedem aos buscadores que não as mostrem.</p>
+      <p><strong>Quem vê:</strong> o perfil começa fechado. Quando você envia o link do seu card, quem tiver o link vê nome, nome de usuário, foto, nível, cor, seus carros próprios e as marcas deles. Se você ligar "Aparecer na busca", qualquer pessoa com conta no PITDASH também pode achar você pelo nome de usuário e ver esse mesmo card. A busca vem desligada. E-mail, telefone, carros emprestados ou alugados e anotações nunca aparecem. Para fechar de novo, desligue "Meu card abre por link" em Editar perfil: o card também sai da busca. Quem já adicionou você como amigo fica com a última cópia do card no aparelho dele. As páginas dos cards pedem aos buscadores que não as mostrem.</p>
       <p><strong>Quem nos ajuda:</strong> a Cloudflare hospeda o servidor e o banco de dados, o Resend entrega o código por e-mail e a Twilio, quando a entrada por telefone estiver disponível, entrega o código por SMS. Eles podem guardar os dados fora do Brasil. Se você entrar com o Google, ele nos informa seu nome, seu e-mail e um identificador. Não vendemos dados nem usamos para anúncios.</p>
       <p><strong>Por quanto tempo:</strong> enquanto a conta existir. Os pedidos de código guardam um resumo embaralhado do endereço IP, para evitar abuso, e são apagados no primeiro pedido de alguém depois de um dia.</p>
       <h3 id="apagar">Como apagar a conta</h3>
@@ -31,7 +31,7 @@ import { EMAIL } from "../config";
       </ul>
       <h2>Com quem o app fala pela internet</h2>
       <ul>
-        <li><strong>pitdash.app:</strong> diz quais jeitos de entrar estão disponíveis, abre o card de amigos e, se você tiver conta, guarda o seu perfil.</li>
+        <li><strong>pitdash.app:</strong> diz quais jeitos de entrar estão disponíveis, abre o card de amigos, procura pilotos pelo nome de usuário e, se você tiver conta, guarda o seu perfil.</li>
         <li><strong>OpenFreeMap:</strong> baixa os pedaços do mapa por onde você passa. Como em qualquer mapa, o serviço vê o seu endereço IP e a região pedida.</li>
         <li><strong>GitHub:</strong> verifica se há versão nova e baixa a atualização.</li>
       </ul>

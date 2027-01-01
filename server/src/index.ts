@@ -15,7 +15,7 @@ export interface Vars extends Env {
   /** Só nos testes: apontam os serviços de fora para um servidor local. */
   MAIL_URL?: string; SMS_URL?: string; GOOGLE_CERTS_URL?: string;
 }
-type User = { id: string; username: string | null; data: string; public: number; updated_at: number; photo: number | null; card: number | null };
+type User = { id: string; username: string | null; data: string; public: number; listed: number; updated_at: number; photo: number | null; card: number | null };
 const COLS = "SELECT u.*, (SELECT at FROM media WHERE user_id = u.id AND kind = 'photo') AS photo, (SELECT at FROM media WHERE user_id = u.id AND kind = 'card') AS card FROM users u";
 const RESERVADOS = new Set("admin administrador api app ajuda pitdash suporte oficial equipe contato sobre login entrar conta root null undefined eu piloto moderador google".split(" "));
 
@@ -35,11 +35,14 @@ async function bytes(req: Request, max: number) {
   const b = new Uint8Array(await req.arrayBuffer()); if (b.length > max) throw new Falha(413, "Arquivo grande demais"); return b;
 }
 const conta = async (env: Vars, id: string) => { const u = await env.DB.prepare(`${COLS} WHERE u.id = ?`).bind(id).first<User>(); if (!u) throw new Falha(401, "Entre de novo na sua conta"); return u; };
-const visao = (u: User) => ({ id: u.id, username: u.username, public: !!u.public, photo: u.photo, card: u.card, updatedAt: u.updated_at, profile: limpa(JSON.parse(u.data)) });
+const visao = (u: User) => ({ id: u.id, username: u.username, public: !!u.public, listed: !!u.listed, photo: u.photo, card: u.card, updatedAt: u.updated_at, profile: limpa(JSON.parse(u.data)) });
 const aberto = async (env: Vars, username: string) => {
   const u = /^[\w.]{3,20}$/.test(username) ? await env.DB.prepare(`${COLS} WHERE u.username = ? AND u.public = 1`).bind(username).first<User>() : null;
   if (!u?.username) throw new Falha(404, "Este card não existe ou foi fechado"); return { u, username: u.username, p: limpa(JSON.parse(u.data)) as Perfil };
 };
+
+/** O que os outros veem de um card. */
+const cartao = (u: User, username: string, p: Perfil, origem: string) => ({ profile: publico(u.id, username, p), photo: u.photo ? `${origem}/v1/p/${username}/photo.jpg?v=${u.photo}` : null, updatedAt: u.updated_at });
 
 async function api(req: Request, env: Vars, path: string[], origem: string): Promise<unknown> {
   const rota = `${req.method} ${path.join("/")}`; const now = Date.now();
@@ -52,26 +55,35 @@ async function api(req: Request, env: Vars, path: string[], origem: string): Pro
   }
   if (path[0] === "p" && path[1] && req.method === "GET") {
     const { u, username, p } = await aberto(env, path[1]);
-    if (path.length === 2) return { profile: publico(u.id, username, p), photo: u.photo ? `${origem}/v1/p/${username}/photo.jpg?v=${u.photo}` : null, updatedAt: u.updated_at };
+    if (path.length === 2) return cartao(u, username, p, origem);
     const kind = path[2] === "card.jpg" ? "card" : path[2] === "photo.jpg" ? "photo" : null;
     const m = kind && path.length === 3 ? await env.DB.prepare("SELECT data FROM media WHERE user_id = ? AND kind = ?").bind(u.id, kind).first<{ data: string }>() : null;
     if (!m) throw new Falha(404, "Não encontrado");
     // Vale pouco tempo: quem fecha o card espera que a foto suma logo.
     return new Response(Uint8Array.fromBase64(m.data), { headers: { "content-type": "image/jpeg", "cache-control": "public, max-age=300", "x-content-type-options": "nosniff", "x-robots-tag": "noindex" } });
   }
-  const eu = path[0] === "me" || path[0] === "auth" || path[0] === "names" ? await quem(env, req) : null;
+  const eu = path[0] === "me" || path[0] === "auth" || path[0] === "names" || path[0] === "search" ? await quem(env, req) : null;
   if (!eu) throw new Falha(404, "Não encontrado");
   if (rota === "POST auth/logout") { await env.DB.prepare("DELETE FROM sessions WHERE hash = ?").bind(eu.hash).run(); return { ok: true }; }
   if (req.method === "GET" && path[0] === "names" && path.length === 2) {
     const n = nome(decodeURIComponent(path[1]!)); const o = await env.DB.prepare("SELECT id FROM users WHERE username = ?").bind(n).first<{ id: string }>(); return { username: n, free: !o || o.id === eu.id };
   }
+  // Só quem tem conta procura, e só acha quem escolheu aparecer.
+  if (rota === "GET search") {
+    const q = (new URL(req.url).searchParams.get("q") ?? "").trim().toLowerCase().replace(/^@/, "");
+    if (!/^[a-z0-9._]{2,20}$/.test(q)) throw new Falha(400, "Digite pelo menos 2 letras do nome de usuário");
+    if (!(await env.BUSCA.limit({ key: eu.id })).success) throw new Falha(429, "Muitas buscas seguidas. Espere um minuto");
+    const r = await env.DB.prepare(`${COLS} WHERE u.listed = 1 AND u.public = 1 AND u.username >= ?1 AND u.username < ?1 || '~' ORDER BY u.username LIMIT 20`).bind(q).all<User>();
+    return { people: r.results.map((u) => cartao(u, u.username!, limpa(JSON.parse(u.data)), origem)) };
+  }
   switch (rota) {
     case "GET me": return visao(await conta(env, eu.id));
     case "PUT me": {
       const b = await corpo(req); const u = await conta(env, eu.id);
-      const n = b.username === undefined ? u.username : nome(b.username); const data = b.profile === undefined ? u.data : JSON.stringify(limpa(b.profile)); const pub = b.public === undefined ? u.public : b.public ? 1 : 0;
+      const n = b.username === undefined ? u.username : nome(b.username); const data = b.profile === undefined ? u.data : JSON.stringify(limpa(b.profile)); // Aparecer na busca abre o card; fechar o card tira da busca.
+      const pub = b.listed ? 1 : b.public === undefined ? u.public : b.public ? 1 : 0; const lista = pub && (b.listed === undefined ? u.listed : b.listed) ? 1 : 0;
       if (pub && !n) throw new Falha(400, "Escolha um nome de usuário antes de abrir o card");
-      try { await env.DB.prepare("UPDATE users SET username = ?, data = ?, public = ?, updated_at = ? WHERE id = ?").bind(n, data, pub, now, eu.id).run(); }
+      try { await env.DB.prepare("UPDATE users SET username = ?, data = ?, public = ?, listed = ?, updated_at = ? WHERE id = ?").bind(n, data, pub, lista, now, eu.id).run(); }
       catch (e) { if (String(e).includes("UNIQUE")) throw new Falha(409, "Este nome de usuário já é de outra pessoa"); throw e; }
       return visao(await conta(env, eu.id));
     }

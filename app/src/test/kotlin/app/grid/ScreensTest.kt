@@ -360,6 +360,12 @@ class ScreensTest {
     @Test @Config(qualifiers = "w411dp-h891dp-port-xhdpi") fun perfil() { kotlinx.coroutines.runBlocking { g.account.setPhoto(Bitmap.createBitmap(fakePhoto(), 0, 100, 900, 900)) }; shot("62_perfil") { ProfileSheet {} } }
     @Test @Config(qualifiers = "w411dp-h891dp-port-xhdpi") fun enviarCard() { garage(); shot("63_enviar_card") { ShareCardSheet({}) {} } }
     @Test @Config(qualifiers = "w411dp-h891dp-port-xhdpi") fun cortarFoto() = shot("64_cortar") { CropSheet(fakePhoto(), {}) {} }
+    /** Níveis de um a quatro dígitos e cores difíceis de ler por cima. */
+    @Test @Config(qualifiers = "w411dp-h1100dp-port-xhdpi") fun cardsDeJogador() { val p = g.store.state.value.profile; shot("65_cards") { androidx.compose.foundation.layout.Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp)) {
+        CallingCardBig(p.copy(name = "Eduardo", username = "eduardo", level = 2, accent = 0xFF2E36FF), null, fakePhoto())
+        listOf(Triple("a", 1, 0xFFE10600), Triple("b", 5, 0xFFFFFFFF), Triple("c", 9, 0xFFFFD600), Triple("d", 14, 0xFF39E75F), Triple("e", 120, 0xFF7C5CFF), Triple("f", 9999, 0L), Triple("g", 0, 0xFF9AA4AC)).forEachIndexed { i, (u, l, a) -> CallingCard(p.copy(name = if (i == 2) "Nome bem comprido que não cabe" else "Piloto $u", username = "piloto.$u", level = l, accent = a), null, own = if (i % 2 == 0) fakePhoto() else null) }
+    } } }
+
     /** O mapa da apresentação. Com -Dgrid.shots=PASTA sai intro_mapa.png; depois: ffmpeg -i intro_mapa.png -c:v libwebp -quality 80 app/src/main/res/drawable-nodpi/intro_mapa.webp */
     @Test fun introMapa() {
         val b = kotlinx.coroutines.runBlocking { app.grid.map.MapPainter.paint(g.tiles, StageMap.center, StageMap.ZOOM, 1f, StageMap.SIZE, app.grid.map.MapStyle.of(true)) }.bitmap; check(b.width == StageMap.SIZE)

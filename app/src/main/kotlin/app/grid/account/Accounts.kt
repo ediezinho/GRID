@@ -30,17 +30,19 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /** Conta neste aparelho. Fica num arquivo à parte, fora do backup: a chave não deve sair daqui. */
-@Serializable data class Session(val token: String, val id: String, val username: String? = null, val public: Boolean = false, /** Quando a foto daqui foi enviada; -1 é foto nova esperando envio. */ val photoAt: Long = 0, val card: String = "", val cardAt: Long = 0,
+@Serializable data class Session(val token: String, val id: String, val username: String? = null, val public: Boolean = false, val listed: Boolean = false, /** Quando a foto daqui foi enviada; -1 é foto nova esperando envio. */ val photoAt: Long = 0, val card: String = "", val cardAt: Long = 0,
     /** Perfil na última vez em que o aparelho e a conta ficaram iguais: mostra de que lado veio cada mudança. */ val base: CloudProfile? = null)
 /** Jeitos de entrar que o servidor tem ligados. */
 @Serializable data class AuthOptions(val google: String? = null, val email: Boolean = false, val phone: Boolean = false) { val any get() = google != null || email || phone }
-@Serializable data class CloudProfile(val name: String = "", val cars: List<GarageCar> = emptyList(), val removed: Set<String> = emptySet(), val topSpeed: Double = 0.0, val best: Map<String, AccelResult> = emptyMap(), val totalKm: Double = 0.0, val level: Int = 1)
-@Serializable data class UserView(val id: String, val username: String? = null, val public: Boolean = false, val photo: Long? = null, val card: Long? = null, val profile: CloudProfile = CloudProfile())
+@Serializable data class CloudProfile(val name: String = "", val cars: List<GarageCar> = emptyList(), val removed: Set<String> = emptySet(), val topSpeed: Double = 0.0, val best: Map<String, AccelResult> = emptyMap(), val totalKm: Double = 0.0, val level: Int = 1, val accent: Long = 0)
+@Serializable data class UserView(val id: String, val username: String? = null, val public: Boolean = false, val listed: Boolean = false, val photo: Long? = null, val card: Long? = null, val profile: CloudProfile = CloudProfile())
 @Serializable private data class LoginReply(val token: String, val isNew: Boolean, val user: UserView)
 @Serializable private data class CodeReply(val id: String)
 @Serializable private data class NameReply(val username: String, val free: Boolean)
 @Serializable private data class FileReply(val at: Long)
 @Serializable data class PublicCard(val profile: DriverProfile, val photo: String? = null)
+
+@Serializable private data class People(val people: List<PublicCard> = emptyList())
 
 /** Mensagem pronta para mostrar à pessoa. */
 class AccountError(message: String, val status: Int = 0) : Exception(message)
@@ -127,18 +129,20 @@ class Accounts(private val ctx: Context, private val store: Store, private val s
 
     private fun UserView.driver() = profile.driver(id)
     private fun CloudProfile.driver(id: String = "") = DriverProfile(id, name, topSpeed = topSpeed, best = best, totalKm = totalKm, cars = cars)
-    private fun took(u: UserView) { val s = _session.value ?: return; keep(s.copy(username = u.username, public = u.public)); if (store.state.value.profile.username != u.username.orEmpty()) store.update { it.copy(profile = it.profile.copy(username = u.username.orEmpty())) } }
+    private fun took(u: UserView) { val s = _session.value ?: return; keep(s.copy(username = u.username, public = u.public, listed = u.listed)); if (store.state.value.profile.username != u.username.orEmpty()) store.update { it.copy(profile = it.profile.copy(username = u.username.orEmpty())) } }
 
     suspend fun isFree(username: String): Boolean = call<NameReply>("GET", "names/" + java.net.URLEncoder.encode(username, "UTF-8")).free
     suspend fun setUsername(username: String) = took(call("PUT", "me", mapOf("username" to username)))
     suspend fun setPublic(on: Boolean) = took(read(raw("PUT", "me", """{"public":$on}""".encodeToByteArray())))
+    /** Aparecer na busca também abre o card. */
+    suspend fun setListed(on: Boolean) { took(read(raw("PUT", "me", """{"listed":$on}""".encodeToByteArray()))); syncSoon() }
     /** Sai na hora, mesmo sem internet. O servidor fica sabendo em seguida. */
     fun leave() { val t = _session.value?.token; forget(); if (t != null) scope.launch(Dispatchers.IO) { runCatching { wire.send("POST", "/v1/auth/logout", t, null, "application/json") } } }
     suspend fun erase() { raw("DELETE", "me"); forget(); store.update { it.copy(owner = "") } }
     private fun forget() { keep(null); store.update { it.copy(gate = true, profile = it.profile.copy(username = "")) } }
 
     // ---- perfil ----
-    private fun mine(s: AppState): CloudProfile = CloudProfile(s.profile.name.take(30), s.profile.cars, s.removedCars, s.profile.topSpeed, s.profile.best, s.profile.totalKm, level(s))
+    private fun mine(s: AppState): CloudProfile = CloudProfile(s.profile.name.take(30), s.profile.cars, s.removedCars, s.profile.topSpeed, s.profile.best, s.profile.totalKm, level(s), s.accent and 0xFFFFFFFF)
     fun level(s: AppState) = Level.of(s.profile.totalKm, s.profile.best.size, store.runs.value.count { it.driver == s.profile.name.ifBlank { "Eu" } }).number
 
     /** Junta o que está aqui com o que está na conta e devolve o resultado para ela. */
@@ -193,6 +197,8 @@ class Accounts(private val ctx: Context, private val store: Store, private val s
 
     // ---- amigos ----
     suspend fun find(username: String): PublicCard = call("GET", "p/" + java.net.URLEncoder.encode(username, "UTF-8"), auth = false)
+    /** Quem escolheu aparecer na busca e tem o @ começando assim. */
+    suspend fun search(q: String): List<PublicCard> = call<People>("GET", "search?q=" + java.net.URLEncoder.encode(q, "UTF-8")).people
     fun befriend(f: PublicCard) = store.update { s -> if (f.profile.id == _session.value?.id) s else s.copy(friends = s.friends.filterNot { it.profile.id == f.profile.id || it.profile.username.isNotEmpty() && it.profile.username == f.profile.username } + Friend(f.profile, System.currentTimeMillis(), f.photo)) }
     /** Tempos e carros novos de quem entrou pela conta. Amigos por arquivo ficam como estão. */
     fun refreshFriends() = scope.launch {

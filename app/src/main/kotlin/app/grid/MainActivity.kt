@@ -112,7 +112,7 @@ class MainActivity : ComponentActivity() {
         LaunchedEffect(dark) { window.setBackgroundDrawable(gridColors(androidx.compose.ui.graphics.Color.White, dark).bg.toArgb().toDrawable()); WindowCompat.getInsetsController(window, window.decorView).apply { isAppearanceLightStatusBars = !dark; isAppearanceLightNavigationBars = !dark } }
         GridTheme(g, s.accent, dark) {
             Root(g, openAlerts.value) { openAlerts.value = false }
-            if (s.onboarded && !s.gate) friendLink.value?.let { n -> FriendLinkSheet(n) { friendLink.value = null } }
+            if (s.onboarded && !s.gate) friendLink.value?.let { n -> FriendLinkSheet(n, null) { friendLink.value = null } }
             imported.value?.let { m -> Sheet("Importado", { imported.value = null }) { androidx.compose.material3.Text(m) } }
         }
     }
@@ -130,7 +130,7 @@ fun darkFor(g: Graph, mode: ThemeMode, system: Boolean): Boolean {
     return when (mode) { ThemeMode.DARK -> true; ThemeMode.LIGHT -> false; ThemeMode.HEADLIGHT -> system; ThemeMode.SUN -> night }
 }
 
-private sealed interface Nav { val key get() = when (this) { Home -> "home"; Menu -> "menu"; is To -> "to:$s"; is Trip -> "trip:${t.id}"; is Share -> "share"; is Course -> "course:${r.id}"; Join -> "join" }; data object Home : Nav; data object Menu : Nav; data class To(val s: Screen) : Nav; data class Trip(val t: TripMeta) : Nav; data class Share(val l: List<TripMeta>, val p: Piece) : Nav; data class Course(val r: Route) : Nav; data object Join : Nav }
+private sealed interface Nav { val key get() = when (this) { Home -> "home"; Menu -> "menu"; is To -> "to:$s"; is Trip -> "trip:${t.id}"; is Share -> "share"; is Course -> "course:${r.id}"; Join -> "join"; Search -> "search" }; data object Home : Nav; data object Menu : Nav; data object Search : Nav; data class To(val s: Screen) : Nav; data class Trip(val t: TripMeta) : Nav; data class Share(val l: List<TripMeta>, val p: Piece) : Nav; data class Course(val r: Route) : Nav; data object Join : Nav }
 
 @Composable
 fun Root(g: Graph, openAlerts: Boolean = false, onAlerts: () -> Unit = {}) {
@@ -154,10 +154,11 @@ fun Root(g: Graph, openAlerts: Boolean = false, onAlerts: () -> Unit = {}) {
             is Nav.Trip -> TripScreen(n.t, { t, p -> stack += Nav.Share(listOf(t), p) }, ::back)
             is Nav.Share -> ShareScreen(n.l, n.p, ::back)
             Nav.Join -> Welcome(Step.AUTH, setup = false, onDone = { back() }, onLeave = ::back)
+            Nav.Search -> SearchScreen(::back) { stack += Nav.Join }
             is Nav.Course -> RouteScreen(n.r, ::back) { while (stack.size > 1) stack.removeAt(stack.lastIndex) }
             is Nav.To -> when (n.s) {
                 Screen.ROUTES -> RoutesScreen(::back) { stack += Nav.Course(it) }; Screen.TRIPS -> TripsScreen(::back, { stack += Nav.Share(it, Piece.MAP) }) { stack += Nav.Trip(it) }
-                Screen.FUEL -> FuelScreen(::back); Screen.DIAG -> DiagScreen(::back); Screen.SENSORS -> SensorsScreen(::back); Screen.PILOT -> PilotScreen(::back) { stack += Nav.Join }
+                Screen.FUEL -> FuelScreen(::back); Screen.DIAG -> DiagScreen(::back); Screen.SENSORS -> SensorsScreen(::back); Screen.PILOT -> PilotScreen(::back, { stack += Nav.Join }) { stack += Nav.Search }
                 Screen.PRESETS -> PresetsScreen(::back); Screen.LINK -> LinkScreen(::back); Screen.SETTINGS -> SettingsScreen(::back) { stack += Nav.Join }
                 Screen.ALERTS -> AlertsScreen(::back) { stack += Nav.To(it) }
             }

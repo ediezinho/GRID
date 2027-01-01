@@ -40,8 +40,8 @@ class AccountTest {
 
     /** Um servidor de uma conta só, com o código 123456. */
     private class Fake : Wire("") {
-        var id = "u1"; var opts = """{"google":"app","email":true,"phone":true}"""; var off = false; var username: String? = null; var public = false; var profile = "{}"; var photo: ByteArray? = null; var card: ByteArray? = null; var at = 1000L; var cardAt = 1000L; var out = false; var isNew = true; val log = ArrayList<String>()
-        private fun me() = """{"id":"$id","username":${if (username == null) "null" else "\"$username\""},"public":$public,"photo":${photo?.let { at }},"card":${card?.let { cardAt }},"updatedAt":1,"profile":$profile}"""
+        var id = "u1"; var opts = """{"google":"app","email":true,"phone":true}"""; var off = false; var username: String? = null; var public = false; var listed = false; var profile = "{}"; var photo: ByteArray? = null; var card: ByteArray? = null; var at = 1000L; var cardAt = 1000L; var out = false; var isNew = true; val log = ArrayList<String>()
+        private fun me() = """{"id":"$id","username":${if (username == null) "null" else "\"$username\""},"public":$public,"listed":$listed,"photo":${photo?.let { at }},"card":${card?.let { cardAt }},"updatedAt":1,"profile":$profile}"""
         override fun send(method: String, path: String, token: String?, body: ByteArray?, type: String): Pair<Int, ByteArray> {
             if (off) throw IOException("sem rede"); synchronized(log) { log += "$method $path" }; val b = body?.decodeToString().orEmpty()
             fun ok(s: String) = 200 to s.encodeToByteArray()
@@ -52,9 +52,10 @@ class AccountTest {
                 "POST /v1/auth/verify" -> if ("\"123456\"" in b) ok("""{"token":"t","isNew":$isNew,"user":${me()}}""") else no(400, "Código errado. Confira e tente de novo")
                 "GET /v1/names/ana.souza" -> ok("""{"username":"ana.souza","free":true}"""); "GET /v1/names/rafa" -> ok("""{"username":"rafa","free":false}""")
                 "GET /v1/me" -> ok(me()); "DELETE /v1/me" -> { out = true; ok("{}") }; "POST /v1/auth/logout" -> ok("{}")
-                "PUT /v1/me" -> { val j = org.json.JSONObject(b); if (j.has("username")) username = j.getString("username"); if (j.has("public")) public = j.getBoolean("public"); if (j.has("profile")) profile = j.getJSONObject("profile").toString(); ok(me()) }
+                "PUT /v1/me" -> { val j = org.json.JSONObject(b); if (j.has("username")) username = j.getString("username"); if (j.has("public")) public = j.getBoolean("public"); if (j.has("listed")) { listed = j.getBoolean("listed"); public = public || listed }; if (j.has("profile")) profile = j.getJSONObject("profile").toString(); ok(me()) }
                 "GET /v1/me/photo" -> 200 to photo!!; "PUT /v1/me/photo" -> { photo = body; ok("""{"at":${++at}}""") }; "DELETE /v1/me/photo" -> { photo = null; card = null; ok("{}") }
                 "PUT /v1/me/card" -> { card = body; ok("""{"at":${++cardAt * 1000}}""") }
+                "GET /v1/search?q=raf" -> ok("""{"people":[{"profile":{"id":"r1","username":"rafa","name":"Rafa Lima","level":5,"accent":4281244671,"car":{"brand":"Volkswagen","model":"Gol GTI","year":1994,"powerCv":141},"cars":[{"id":"x","info":{"brand":"Volkswagen","model":"Gol GTI","year":1994,"powerCv":141},"use":"OWN","topSpeed":191,"best":{"0-100":{"key":"0-100","seconds":8.9,"at":1}},"km":320}],"topSpeed":191,"best":{},"totalKm":900},"photo":null,"updatedAt":1},{"profile":{"id":"r2","username":"rafael.gti","name":"Rafael Gonçalves de Albuquerque","level":12,"accent":4294956544,"car":{"brand":"Volkswagen","model":"Gol GTI","year":1994,"powerCv":141},"cars":[{"id":"x","info":{"brand":"Volkswagen","model":"Gol GTI","year":1994,"powerCv":141},"use":"OWN","topSpeed":191,"best":{"0-100":{"key":"0-100","seconds":8.9,"at":1}},"km":320}],"topSpeed":191,"best":{},"totalKm":900},"photo":null,"updatedAt":1},{"profile":{"id":"r3","username":"rafinha","name":"Rafinha","level":2,"accent":4294967295,"car":{"brand":"Volkswagen","model":"Gol GTI","year":1994,"powerCv":141},"cars":[{"id":"x","info":{"brand":"Volkswagen","model":"Gol GTI","year":1994,"powerCv":141},"use":"OWN","topSpeed":191,"best":{"0-100":{"key":"0-100","seconds":8.9,"at":1}},"km":320}],"topSpeed":191,"best":{},"totalKm":900},"photo":null,"updatedAt":1}]}"""); "GET /v1/search?q=zzz" -> ok("""{"people":[]}""")
                 "GET /v1/p/rafa" -> ok("""{"profile":{"id":"r1","username":"rafa","name":"Rafa Lima","car":{"brand":"Volkswagen","model":"Gol GTI","year":1994,"powerCv":141},"cars":[{"id":"x","info":{"brand":"Volkswagen","model":"Gol GTI","year":1994,"powerCv":141},"use":"OWN","topSpeed":191,"best":{"0-100":{"key":"0-100","seconds":8.9,"at":1}},"km":320},{"id":"y","info":{"brand":"Fiat","model":"Uno","year":1990,"powerCv":60},"use":"OWN"}],"topSpeed":191,"best":{},"totalKm":900,"level":4},"photo":null,"updatedAt":1}""")
                 else -> no(404, "Este card não existe ou está fechado")
             }
@@ -143,6 +144,18 @@ class AccountTest {
         fake.id = "u1"; fake.profile = hers; fake.photo = face; fake.username = "ana.souza"; fake.isNew = false; g.account.login(); assertEquals(ana, g.store.state.value.profile.cars); assertEquals("Ana", g.store.state.value.profile.name); assertTrue(g.account.photo.value != null)
     }
 
+    @Test fun procurarPilotos() {
+        val g = graph(); runBlocking { g.account.login(); g.account.setUsername("ana.souza") }; g.store.update { it.copy(profile = it.profile.copy(name = "Ana Souza")) }; show(g, accent = 0xFFE10600) { SearchScreen({}, {}) }
+        see("Você não aparece na busca"); snap("83_busca_vazia"); tap("Aparecer na busca"); see("Você aparece na busca"); assertTrue(fake.listed && fake.public)
+        type("nome de usuário", "@RAF"); see("Rafael Gonçalves"); snap("84_busca"); assertTrue(g.store.state.value.friends.isEmpty())
+        rule.onNode(androidx.compose.ui.test.hasContentDescription("Adicionar Rafinha aos amigos")).performClick(); assertEquals("rafinha", g.store.state.value.friends.single().profile.username)
+        rule.onNode(hasText("Rafa Lima") and hasClickAction()).performClick(); see("Você e Rafa Lima"); snap("85_card_aberto"); assertEquals(1, g.store.state.value.friends.size, "abrir não adiciona"); tap("Adicionar aos amigos"); see("Está nos seus amigos"); assertEquals(2, g.store.state.value.friends.size)
+    }
+    @Test fun procurarNinguemESemConta() {
+        val g = graph(); var join = false; show(g) { SearchScreen({}, { join = true }) }; see("Entre para procurar"); tap("Entrar ou criar conta"); assertTrue(join); runBlocking { g.account.login() }; see("Você não aparece na busca")
+        type("nome de usuário", "zzz"); see("Ninguém encontrado"); snap("86_busca_ninguem"); fake.off = true; type("zzz", "raf"); see("Sem internet agora"); fake.off = false; tap("Tentar de novo"); see("Rafa Lima")
+    }
+
     @Test fun enviarCardSemConta() { val g = graph(); runBlocking { g.account.loadOptions() }; var join = false; show(g) { ShareCardSheet({ join = true }) {} }; see("Criar conta para enviar"); listOf("Imagem", "Arquivo").forEach { assertTrue(rule.onAllNodes(hasText(it)).fetchSemanticsNodes().isEmpty(), it) }; snap("98_enviar_sem_conta"); tap("Criar conta para enviar o link"); assertTrue(join) }
 
     private suspend fun Accounts.login() = enter(askCode(false, "ana@x.com"), "123456")
@@ -190,6 +203,7 @@ class AccountTest {
         val html = URL(link.replace(BuildConfig.SITE, base)).readText(); assertTrue("Ana Souza" in html && "Honda Civic 2001" in html && "Mobi" !in html, html.take(400))
         val card = URL(Regex("og:image\" content=\"([^\"]+)").find(html)!!.groupValues[1].replace(Regex("^https?://[^/]+"), base)).readBytes(); assertEquals(1000, android.graphics.BitmapFactory.decodeByteArray(card, 0, card.size).width)
         val f = a.find(who); assertEquals("Ana Souza", f.profile.name); assertEquals(1, f.profile.cars.size); assertTrue(f.photo!!.startsWith("http"))
+        assertTrue(a.search(who).isEmpty(), "só com link não aparece"); a.setListed(true); val hit = a.search(who.take(6)).single { it.profile.id == f.profile.id }; assertEquals(who, hit.profile.username); assertTrue(a.session.value!!.listed && hit.profile.accent == g.store.state.value.accent && hit.profile.level > 0)
         a.sync(); a.setPublic(false); assertEquals(404, assertFailsWith<AccountError> { a.find(who) }.status); a.erase(); assertNull(a.session.value); Unit
     }
 }
