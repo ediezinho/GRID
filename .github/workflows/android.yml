@@ -17,6 +17,16 @@ jobs:
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: '21' }
       - uses: gradle/actions/setup-gradle@v4
+      # O Android simulado dos testes vem do Maven, que às vezes recusa downloads por excesso de pedidos: guarda e insiste.
+      - uses: actions/cache@v4
+        id: android
+        with: { path: ~/.m2/repository/org/robolectric, key: 'robolectric-15-13954326-i7' }
+      - name: Baixar o Android dos testes
+        if: steps.android.outputs.cache-hit != 'true'
+        run: |
+          v=15-robolectric-13954326-i7; d=org/robolectric/android-all-instrumented/$v; mkdir -p ~/.m2/repository/$d; cd ~/.m2/repository/$d
+          for x in pom pom.sha512 jar jar.sha512; do curl -fsSL --retry 12 --retry-delay 20 --retry-all-errors -o "android-all-instrumented-$v.$x" "https://repo1.maven.org/maven2/$d/android-all-instrumented-$v.$x"; done
+          echo "$(cut -c1-128 "android-all-instrumented-$v.jar.sha512")  android-all-instrumented-$v.jar" | sha512sum -c
       - run: ./gradlew :core:test :app:testSideloadDebugUnitTest :app:lintSideloadRelease --console=plain
 
   # Uma tag vX.Y.Z publica o APK assinado nas Releases, de onde o app se atualiza.
