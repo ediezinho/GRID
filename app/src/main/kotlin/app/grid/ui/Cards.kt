@@ -33,7 +33,7 @@ import app.grid.core.telemetry.AccelTimer
 fun CardSpec.title(): String = if (type == CardType.SENSOR) sensor?.let { Sensors[it]?.name } ?: "Sensor" else type.label
 fun CardSpec.ico(): Ico = when (type) {
     CardType.SENSOR -> sensor?.let { Sensors[it]?.ico() } ?: Ico.GAUGE; CardType.GMETER -> Ico.GFORCE; CardType.MAP -> Ico.MAP; CardType.CAMERA -> Ico.CAMERA
-    CardType.TRIP -> Ico.ROAD; CardType.ACCEL -> Ico.CLOCK; CardType.RACE -> Ico.FLAG; CardType.SHIFT -> Ico.GEAR
+    CardType.TRIP -> Ico.ROAD; CardType.ACCEL -> Ico.CLOCK; CardType.RACE -> Ico.FLAG; CardType.SHIFT -> Ico.GEAR; CardType.CHART -> Ico.CHART
 }
 
 @Composable
@@ -56,9 +56,10 @@ fun CardBody(card: CardSpec, onMenu: (() -> Unit)?, modifier: Modifier = Modifie
             CardType.ACCEL -> AccelCard(accent)
             CardType.RACE -> RaceCard(accent, h)
             CardType.SHIFT -> ShiftCard(card, w, h)
+            CardType.CHART -> ChartCard(card, accent, w, h)
         }
         val overlay = card.type == CardType.MAP || card.type == CardType.CAMERA
-        val named = card.type == CardType.ACCEL || card.type == CardType.TRIP || card.type == CardType.RACE || (card.type == CardType.SHIFT && h >= 130.dp) || (card.type == CardType.SENSOR && (flat || card.viz in setOf(Viz.BAR, Viz.NUMBER, Viz.LEDS, Viz.GRAPH)))
+        val named = card.type == CardType.CHART || card.type == CardType.ACCEL || card.type == CardType.TRIP || card.type == CardType.RACE || (card.type == CardType.SHIFT && h >= 130.dp) || (card.type == CardType.SENSOR && (flat || card.viz in setOf(Viz.BAR, Viz.NUMBER, Viz.LEDS, Viz.GRAPH)))
         Row(Modifier.fillMaxWidth().padding(start = 10.dp, top = if (flat) 5.dp else 8.dp), verticalAlignment = Alignment.CenterVertically) {
             val s = if (min(w, h) < 110.dp) 18.dp else 23.dp
             if (overlay) Box(Modifier.clip(RoundedCornerShape(8.dp)).background(c.card.copy(alpha = 0.72f)).padding(4.dp)) { Icon(card.ico(), s, c.accentText) }

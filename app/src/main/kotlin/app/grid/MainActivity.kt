@@ -27,8 +27,6 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.drawable.toDrawable
 import androidx.core.view.WindowCompat
-import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.lifecycleScope
 import app.grid.account.Accounts
 import app.grid.core.geo.Geo
@@ -85,18 +83,13 @@ class MainActivity : ComponentActivity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus) bars()
+        if (hasFocus) bars.apply()
     }
 
-    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) { super.onConfigurationChanged(newConfig); bars() }
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) { super.onConfigurationChanged(newConfig); bars.apply() }
 
     /** Tela cheia de verdade, menos em janela dividida (lado a lado com o Spotify na multimídia). */
-    private fun bars() {
-        WindowCompat.getInsetsController(window, window.decorView).apply {
-            systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            if (isInMultiWindowMode) show(WindowInsetsCompat.Type.systemBars()) else hide(WindowInsetsCompat.Type.systemBars())
-        }
-    }
+    private val bars by lazy { Bars(window) { isInMultiWindowMode } }
 
     val imported = mutableStateOf<String?>(null)
     private val openAlerts = mutableStateOf(false)

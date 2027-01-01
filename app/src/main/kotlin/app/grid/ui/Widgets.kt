@@ -46,8 +46,6 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.WindowCompat
-import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.WindowInsetsControllerCompat
 
 @Composable
 fun Tap(i: Ico, label: String, onClick: () -> Unit, modifier: Modifier = Modifier, tint: Color = LocalColors.current.text, size: Dp = 22.dp, box: Dp = 48.dp, fill: Boolean = false) =
@@ -103,9 +101,9 @@ fun Field(label: String, value: String, onChange: (String) -> Unit, modifier: Mo
 
 /** Janela central no carro (tela larga e baixa), quase tela cheia no celular em pé. */
 @Composable
-fun Sheet(title: String, onClose: () -> Unit, content: @Composable ColumnScope.() -> Unit) = Dialog(onClose, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+fun Sheet(title: String, onClose: () -> Unit, footer: (@Composable () -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) = Dialog(onClose, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
     val c = LocalColors.current
-    // A janela ocupa a tela toda e acompanha o teclado por conta própria. O tema padrão de alguns aparelhos pinta uma faixa clara atrás da barra de status.
+    // A janela ocupa a tela toda e acompanha o teclado por conta própria.
     val win = (LocalView.current.parent as? DialogWindowProvider)?.window
     LaunchedEffect(win) { win?.let(::fullScreen) }
     CompositionLocalProvider(LocalContentColor provides c.text, LocalTextStyle provides Body) {
@@ -116,6 +114,7 @@ fun Sheet(title: String, onClose: () -> Unit, content: @Composable ColumnScope.(
                 Tap(Ico.CLOSE, "Fechar", onClose)
             }
             Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 20.dp), Arrangement.spacedBy(12.dp), content = content)
+            if (footer != null) Box(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 16.dp)) { footer() }
         }
         }
     }
@@ -129,7 +128,8 @@ fun fullScreen(w: Window) {
     if (Build.VERSION.SDK_INT >= 28) w.attributes = w.attributes.apply { layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES }
     w.statusBarColor = android.graphics.Color.TRANSPARENT; w.navigationBarColor = android.graphics.Color.TRANSPARENT
     if (Build.VERSION.SDK_INT >= 29) { w.isStatusBarContrastEnforced = false; w.isNavigationBarContrastEnforced = false }
-    WindowCompat.getInsetsController(w, w.decorView).apply { systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE; hide(WindowInsetsCompat.Type.systemBars()) }
+    WindowCompat.getInsetsController(w, w.decorView).isAppearanceLightStatusBars = false
+    Bars(w).apply()
 }
 
 /** hold: para o que não tem volta, confirma segurando. danger = false para trocas que não apagam nada. */

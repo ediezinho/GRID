@@ -90,4 +90,13 @@ class TripsAndCardsTest {
         val gone = listOf(l, n("a", inside = "L")).drop(1); assertEquals(1, slots(gone, Shape.TALL, 60f, 50f).size, "sem o L o card volta para a grade")
         for (p in Defaults.presets().flatMap { it.pages }) for (s in Shape.entries) { assertEquals(p.cards.size, slots(p.cards, s, 80f, 70f).size); for (r in 3..8) assertEquals(p.cards.toSet(), GridPacker.split(p.cards, s, r).flatten().toSet()) }
     }
+
+    @Test fun picoMediaEPedacosDeTempo() {
+        val t = app.grid.core.telemetry.Telemetry(8); val out = FloatArray(4)
+        assertNull(t.summary("a", 0)); t.buckets("a", 0, 100, out); assertTrue(out.all { it.isNaN() })
+        for ((v, at) in listOf(10.0 to 0L, 20.0 to 50L, 90.0 to 120L, 30.0 to 310L)) t.publish("a", v, at)
+        t.buckets("a", 0, 100, out); assertEquals(listOf(15f, 90f), out.take(2)); assertTrue(out[2].isNaN()); assertEquals(30f, out[3])
+        assertEquals(90f to 37.5f, t.summary("a", 0)); assertEquals(30f to 30f, t.summary("a", 200), "fora do período não conta"); assertNull(t.summary("a", 999))
+        for (i in 0..20) t.publish("a", i.toDouble(), 1000L + i); assertEquals(20f to 16.5f, t.summary("a", 0), "só cabe o que o histórico guarda")
+    }
 }

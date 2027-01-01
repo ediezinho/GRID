@@ -42,7 +42,7 @@ data class DriverProfile(
 @Serializable data class Adapter(val kind: LinkKind, val address: String, val name: String)
 
 @Serializable enum class CardType(val label: String) {
-    SENSOR("Sensor"), GMETER("Força G"), MAP("Minimapa"), CAMERA("Câmera"), TRIP("Trajeto"), ACCEL("Arrancada"), RACE("Percurso"), SHIFT("Troca de marcha")
+    SENSOR("Sensor"), CHART("Análise"), GMETER("Força G"), MAP("Minimapa"), CAMERA("Câmera"), TRIP("Trajeto"), ACCEL("Arrancada"), RACE("Percurso"), SHIFT("Troca de marcha")
 }
 
 @Serializable enum class ShiftMode(val label: String, val about: String) {
@@ -53,6 +53,9 @@ data class DriverProfile(
 @Serializable enum class Viz(val label: String) {
     GAUGE("Velocímetro"), ARC("Arco"), BAR("Barra"), NUMBER("Número"), GRAPH("Gráfico"), LEDS("Shift light"), ELL("Em L")
 }
+
+/** Desenho do card de análise. Cada sensor entra na escala dele, de vazio a cheio, para rotação e temperatura caberem juntas. */
+@Serializable enum class ChartKind(val label: String) { RADAR("Radar"), LINE("Linhas"), COLUMN("Colunas"), BAR("Barras") }
 
 /** Canto vazio do instrumento em L, onde entram outros cards. */
 @Serializable enum class Notch(val label: String, val left: Boolean, val top: Boolean) {
@@ -70,6 +73,8 @@ data class CardSpec(
     val notch: Notch = Notch.BR, val thick: Int = 1,
     /** Id do instrumento em L que guarda este card. Sem ele na página, o card volta para a grade. */
     val inside: String? = null,
+    /** Só no card de análise: o que entra, o desenho, o período em segundos e as marcas de pico e média desse período. */
+    val sensors: List<String> = emptyList(), val chart: ChartKind = ChartKind.RADAR, val seconds: Int = 60, val peak: Boolean = true, val mean: Boolean = false,
 ) { val isL get() = type == CardType.SENSOR && viz == Viz.ELL }
 
 @Serializable data class DashPage(val id: String, val name: String, val cards: List<CardSpec>)

@@ -73,10 +73,15 @@ fun GridTheme(graph: Graph, accent: Long, dark: Boolean, content: @Composable ()
 }
 
 private val icoCache = HashMap<Ico, androidx.compose.ui.graphics.Path>()
+private fun icoPath(i: Ico) = icoCache.getOrPut(i) { PathParser().parsePathString(i.d).toPath() }
+
+/** O mesmo ícone dentro de um desenho. */
+internal fun androidx.compose.ui.graphics.drawscope.DrawScope.icon(i: Ico, at: androidx.compose.ui.geometry.Offset, px: Float, tint: Color) =
+    withTransform({ translate(at.x, at.y); scale(px / 24f, px / 24f, androidx.compose.ui.geometry.Offset.Zero) }) { drawPath(icoPath(i), tint, style = Stroke(2.1f, cap = StrokeCap.Round, join = StrokeJoin.Round)) }
 
 @Composable
 fun Icon(i: Ico, size: Dp, tint: Color = LocalColors.current.text, label: String? = null, modifier: Modifier = Modifier, fill: Boolean = false) {
-    val p = remember(i) { icoCache.getOrPut(i) { PathParser().parsePathString(i.d).toPath() } }
+    val p = remember(i) { icoPath(i) }
     Canvas(modifier.size(size).then(if (label != null) Modifier.semantics { contentDescription = label } else Modifier)) {
         scale(this.size.width / 24f, pivot = androidx.compose.ui.geometry.Offset.Zero) { if (fill) drawPath(p, tint); drawPath(p, tint, style = Stroke(2.1f, cap = StrokeCap.Round, join = StrokeJoin.Round)) }
     }

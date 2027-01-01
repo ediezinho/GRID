@@ -36,6 +36,7 @@ private fun sizeFor(t: CardType, v: Viz): Pair<Int, Int> = when {
     t == CardType.SENSOR && v == Viz.ELL -> 6 to 6
     t == CardType.SENSOR && v == Viz.GRAPH -> 3 to 3
     t == CardType.SHIFT -> 4 to 2
+    t == CardType.CHART -> 4 to 4
     t == CardType.TRIP || t == CardType.RACE -> 2 to 3
     else -> 2 to 4
 }
@@ -43,10 +44,12 @@ private fun sizeFor(t: CardType, v: Viz): Pair<Int, Int> = when {
 @Composable
 fun CardEditor(pageId: String, card: CardSpec, onClose: () -> Unit) {
     val g = LocalGraph.current; val s by g.store.state.collectAsState()
-    var picking by remember { mutableStateOf(false) }; var moving by remember { mutableStateOf(false) }
+    var picking by remember { mutableStateOf(false) }; var moving by remember { mutableStateOf(false) }; var many by remember { mutableStateOf(false) }
     fun set(f: (CardSpec) -> CardSpec) = g.store.updateCard(pageId, card.id, f)
     if (picking) { SensorPicker({ picking = false }) { d -> set { it.copy(sensor = d.id, min = null, max = null, warn = null) }; picking = false }; return }
+    if (many) { ChartSensors(card.sensors, { many = false }) { l -> set { it.copy(sensors = l) }; many = false }; return }
     Sheet(card.title(), onClose) {
+        if (card.type == CardType.CHART) ChartOptions(card, ::set) { many = true }
         if (card.type == CardType.SENSOR) {
             val def = card.sensor?.let { Sensors[it] }
             Panel(pad = 0.dp) { Item(def?.ico() ?: Ico.LIST, def?.name ?: "Sensor", "Trocar sensor", onClick = { picking = true }) }
@@ -95,6 +98,7 @@ fun CardEditor(pageId: String, card: CardSpec, onClose: () -> Unit) {
             Stepper("Largura", card.w, 1..6, Modifier.weight(1f)) { v -> set { it.copy(w = v) } }
             Stepper("Altura", card.h, 1..6, Modifier.weight(1f)) { v -> set { it.copy(h = v) } }
         }
+        if (card.type == CardType.CHART && card.chart == ChartKind.LINE) Dim("Nas linhas cada sensor tem a sua cor. A cor abaixo vale para o ícone e para os outros gráficos.")
         Heading(if (card.type == CardType.SHIFT) "Cor do ícone" else "Cor deste card")
         ColorPicker(card.color ?: s.accent) { v -> set { it.copy(color = if (v == s.accent) null else v) } }
         if (card.color != null) Action("Usar a cor do app", { set { it.copy(color = null) } }, Modifier.fillMaxWidth(), Ico.PALETTE, primary = false)
@@ -143,33 +147,38 @@ fun NumBox(label: String, value: Double?, decimals: Int, modifier: Modifier = Mo
 }
 
 @Composable
-fun SensorPicker(onClose: () -> Unit, onPick: (SensorDef) -> Unit) {
-    val g = LocalGraph.current; val c = LocalColors.current
+fun SensorPicker(onClose: () -> Unit, onPick: (SensorDef) -> Unit) { val c = LocalColors.current; SensorList("Escolha o sensor", onClose, null, null) { d ->
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { onPick(d) }.heightIn(min = 48.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(d.ico(), 20.dp, c.accentText); Text(d.name, Modifier.weight(1f).padding(horizontal = 12.dp)); Dim(d.unit)
+    }
+} }
+
+/** Lista de sensores com busca. Por padrão mostra o que a ECU do carro oferece; [keep] aparece sempre. */
+@Composable
+internal fun SensorList(title: String, onClose: () -> Unit, keep: Set<String>?, footer: (@Composable () -> Unit)?, row: @Composable (SensorDef) -> Unit) {
+    val g = LocalGraph.current
     val obd by g.drive.obd.collectAsState()
     val sup = (obd as? ObdState.Online)?.supported
     var q by remember { mutableStateOf("") }; var all by remember { mutableStateOf(false) }
-    val list = remember(q, sup, all) {
-        (Sensors.customDefs + Sensors.all).filter { d -> (all || sup == null || d.pid == null || d.pid in sup) && (q.isBlank() || d.name.contains(q.trim(), true) || d.unit.contains(q.trim(), true)) }
+    val list = remember(q, sup, all, keep) {
+        (Sensors.customDefs + Sensors.all).filter { d -> (all || sup == null || d.pid == null || d.pid in sup || keep != null && d.id in keep) && (q.isBlank() || d.name.contains(q.trim(), true) || d.unit.contains(q.trim(), true)) }
     }
-    Sheet("Escolha o sensor", onClose) {
+    Sheet(title, onClose, footer) {
         Field("Buscar", q, { q = it })
         if (sup != null) Toggle("Mostrar todos", "Desligado, mostra só o que a ECU do seu carro oferece", all) { all = it }
-        for ((title, src) in listOf("Calculados pelo PITDASH" to setOf(Source.DERIVED), "Direto da ECU" to setOf(Source.ECU, Source.ADAPTER), "Do aparelho" to setOf(Source.GPS, Source.DEVICE))) {
+        for ((name, src) in listOf("Calculados pelo PITDASH" to setOf(Source.DERIVED), "Direto da ECU" to setOf(Source.ECU, Source.ADAPTER), "Do aparelho" to setOf(Source.GPS, Source.DEVICE))) {
             val l = list.filter { it.source in src }
             if (l.isEmpty()) continue
-            Heading(title)
-            Column { l.forEach { d ->
-                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { onPick(d) }.heightIn(min = 48.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(d.ico(), 20.dp, c.accentText); Text(d.name, Modifier.weight(1f).padding(horizontal = 12.dp)); Dim(d.unit)
-                }
-            } }
+            Heading(name)
+            Column { l.forEach { d -> key(d.id) { row(d) } } }
         }
     }
 }
 
 @Composable
 fun AddCard(onClose: () -> Unit, onAdd: (CardSpec) -> Unit) {
-    var sensor by remember { mutableStateOf(false) }
+    var sensor by remember { mutableStateOf(false) }; var chart by remember { mutableStateOf(false) }
+    if (chart) { ChartSensors(ChartStart, onClose) { l -> val (w, h) = sizeFor(CardType.CHART, Viz.GAUGE); onAdd(CardSpec(newId(), CardType.CHART, w = w, h = h, sensors = l)) }; return }
     if (sensor) {
         SensorPicker(onClose) { d -> val v = if (d.source == Source.DERIVED && d.id.startsWith("trip")) Viz.NUMBER else Viz.GAUGE; val (w, h) = sizeFor(CardType.SENSOR, v); onAdd(CardSpec(newId(), sensor = d.id, viz = v, w = w, h = h)) }
         return
@@ -180,9 +189,9 @@ fun AddCard(onClose: () -> Unit, onAdd: (CardSpec) -> Unit) {
             Icon(Ico.ELL, 24.dp, c.accentText); Column(Modifier.padding(start = 14.dp)) { Text(t, fontWeight = FontWeight.SemiBold); Dim("Abraça outros cards: você encaixa o que quiser dentro dele") }
         }
         val sub = mapOf(CardType.SENSOR to "Qualquer dado da ECU, do GPS ou calculado", CardType.GMETER to "Aceleração, frenagem e curva", CardType.MAP to "Ruas ao redor e o caminho feito", CardType.CAMERA to "Ré, frontal ou do aparelho, com gravação",
-            CardType.TRIP to "Distância, consumo, custo e tempo", CardType.ACCEL to "0 a 100, retomadas, 201 m e 402 m", CardType.RACE to "Cronômetro e fantasma do melhor tempo", CardType.SHIFT to "Luzes do verde ao vermelho e aviso de avançar ou reduzir")
+            CardType.TRIP to "Distância, consumo, custo e tempo", CardType.CHART to "Vários sensores juntos em radar, linhas, colunas ou barras", CardType.ACCEL to "0 a 100, retomadas, 201 m e 402 m", CardType.RACE to "Cronômetro e fantasma do melhor tempo", CardType.SHIFT to "Luzes do verde ao vermelho e aviso de avançar ou reduzir")
         CardType.entries.forEach { t ->
-            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(c.raised).clickable { if (t == CardType.SENSOR) sensor = true else { val (w, h) = sizeFor(t, Viz.GAUGE); onAdd(CardSpec(newId(), t, w = w, h = h)) } }.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(c.raised).clickable { if (t == CardType.SENSOR) sensor = true else if (t == CardType.CHART) chart = true else { val (w, h) = sizeFor(t, Viz.GAUGE); onAdd(CardSpec(newId(), t, w = w, h = h)) } }.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(CardSpec("", t).ico(), 24.dp, c.accentText); Column(Modifier.padding(start = 14.dp)) { Text(t.label, fontWeight = FontWeight.SemiBold); Dim(sub[t]!!) }
             }
         }
