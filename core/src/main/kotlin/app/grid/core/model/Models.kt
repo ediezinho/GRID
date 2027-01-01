@@ -94,6 +94,10 @@ data class AppState(
     val share: ShareLook = ShareLook(),
     /** Até qual leva de presets de fábrica este aparelho já recebeu. */
     val presetsRev: Int = 0,
+    /** Última conta que entrou neste aparelho: diz se quem entra agora é a mesma pessoa. */
+    val owner: String = "",
+    /** Saiu da conta: o app abre na tela de entrada até entrar de novo ou seguir sem conta. */
+    val gate: Boolean = false,
     /** Carro em uso quando não é o P1. */
     val driving: String? = null,
     /** Carros apagados aqui: sem isso eles voltariam da conta. */

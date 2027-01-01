@@ -3,6 +3,8 @@ package app.grid
 import android.graphics.Bitmap
 import android.net.Uri
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.core.app.ApplicationProvider
@@ -38,8 +40,8 @@ class AccountTest {
 
     /** Um servidor de uma conta só, com o código 123456. */
     private class Fake : Wire("") {
-        var opts = """{"google":"app","email":true,"phone":true}"""; var off = false; var username: String? = null; var public = false; var profile = "{}"; var photo: ByteArray? = null; var card: ByteArray? = null; var at = 1000L; var cardAt = 1000L; var out = false; var isNew = true; val log = ArrayList<String>()
-        private fun me() = """{"id":"u1","username":${if (username == null) "null" else "\"$username\""},"public":$public,"photo":${photo?.let { at }},"card":${card?.let { cardAt }},"updatedAt":1,"profile":$profile}"""
+        var id = "u1"; var opts = """{"google":"app","email":true,"phone":true}"""; var off = false; var username: String? = null; var public = false; var profile = "{}"; var photo: ByteArray? = null; var card: ByteArray? = null; var at = 1000L; var cardAt = 1000L; var out = false; var isNew = true; val log = ArrayList<String>()
+        private fun me() = """{"id":"$id","username":${if (username == null) "null" else "\"$username\""},"public":$public,"photo":${photo?.let { at }},"card":${card?.let { cardAt }},"updatedAt":1,"profile":$profile}"""
         override fun send(method: String, path: String, token: String?, body: ByteArray?, type: String): Pair<Int, ByteArray> {
             if (off) throw IOException("sem rede"); synchronized(log) { log += "$method $path" }; val b = body?.decodeToString().orEmpty()
             fun ok(s: String) = 200 to s.encodeToByteArray()
@@ -101,6 +103,47 @@ class AccountTest {
 
     @Test @Config(qualifiers = "w1024dp-h600dp-land-mdpi") fun apresentacaoNaMultimidia() { val g = graph(); show(g, accent = 0xFFE10600) { Welcome(setup = true, onDone = {}) }; see("O painel do seu carro"); snap("78_intro_mm") }
     @Test fun entrarNoClaro() { val g = graph(); show(g, false, 0xFFE10600) { Welcome(Step.AUTH, false, {}) }; see("Continuar com o Google"); tap("Usar telefone"); see("Celular com DDD"); snap("79_telefone_claro") }
+
+    private val texts = listOf("O painel do seu carro", "Veja as falhas e os sensores", "Cada trajeto gravado", "Corra contra o seu melhor", "Seus carros e suas marcas")
+    /** As cinco cenas, paradas no fim da animação de cada uma. */
+    @Test fun cenasDaApresentacao() { val g = graph(); show(g) { Root(g) }; texts.forEachIndexed { i, t -> see(t); repeat(22) { rule.mainClock.advanceTimeBy(150); Thread.sleep(8) }; snap("90_cena_${i + 1}") } }
+    private fun small(name: String) { val g = graph(); show(g) { Root(g) }; see(texts[0]); see("Continuar sem conta"); repeat(8) { rule.mainClock.advanceTimeBy(150) }; snap(name)
+        val logo = rule.onAllNodes(androidx.compose.ui.test.hasContentDescription("PITDASH"))[0].fetchSemanticsNode().boundsInRoot; assertTrue(logo.top >= 0 && logo.height > 10, "$logo"); tap("Continuar sem conta"); see("Quem está no volante") }
+    @Test @Config(qualifiers = "w360dp-h640dp-port-xhdpi") fun apresentacaoEmCelularPequeno() = small("91_pequeno")
+    @Test @Config(qualifiers = "w800dp-h1280dp-port-mdpi") fun apresentacaoEmTablet() = small("92_tablet")
+    @Test @Config(qualifiers = "w411dp-h420dp-port-xhdpi") fun apresentacaoEmJanelaDividida() = small("93_dividida")
+    @Test @Config(qualifiers = "w800dp-h400dp-land-mdpi") fun apresentacaoEmMultimidiaBaixa() = small("94_mm_baixa")
+
+    /** Instalação nova começa no vermelho do ícone. Quem já usava fica com a cor que tinha. */
+    @Test fun corDeFabrica() { val g = graph(); assertEquals(0xFFE10600, g.store.state.value.accent); g.store.update { it.copy(accent = 0xFF2E9BFF) }; g.store.flush(); assertEquals(0xFF2E9BFF, graph().store.state.value.accent) }
+
+    @Test fun sairVoltaParaAEntrada() {
+        val g = graph(); runBlocking { g.account.login(); g.account.setUsername("ana.souza") }; g.store.update { it.copy(onboarded = true, accent = 0xFF2E9BFF, profile = it.profile.copy(name = "Ana Souza")) }; val car = g.store.state.value.car.id
+        show(g) { val s by g.store.state.collectAsState(); if (s.gate) Root(g) else SettingsScreen({}) }
+        see("@ana.souza"); assertTrue(rule.onAllNodes(hasText("apresentação", substring = true)).fetchSemanticsNodes().isEmpty()); snap("95_ajustes_conta"); tap("Sair da conta"); see("volta para a tela de entrada"); snap("96_sair"); tap("Sair")
+        see("O painel do seu carro"); assertNull(g.account.session.value); repeat(40) { if (fake.calls("POST /v1/auth/logout") == 0) Thread.sleep(25) }; assertEquals(1, fake.calls("POST /v1/auth/logout"))
+        // Fechar e abrir o app continua na entrada.
+        g.store.flush(); assertTrue(graph().store.state.value.gate)
+        fake.isNew = false; tap("Fazer login"); see("Continuar com o Google"); snap("97_login"); type("E-mail", "ana@x.com"); tap("Entrar"); see("Digite o código"); type("Código", "123456")
+        repeat(60) { if (g.store.state.value.gate) { rule.mainClock.advanceTimeBy(100); Thread.sleep(20) } }
+        val s = g.store.state.value; assertTrue(!s.gate, "entrou direto, sem configurar de novo"); assertEquals(car, s.car.id); assertEquals(0xFF2E9BFF, s.accent); assertEquals("Ana Souza", s.profile.name)
+    }
+
+    @Test fun seguirSemContaDepoisDeSair() {
+        val g = graph(); runBlocking { g.account.login(); g.account.setUsername("ana.souza") }; g.store.update { it.copy(onboarded = true, profile = it.profile.copy(name = "Ana")) }; g.account.leave(); show(g) { Root(g) }
+        tap("Continuar sem conta"); repeat(4) { rule.mainClock.advanceTimeBy(100) }; assertTrue(!g.store.state.value.gate && g.store.state.value.profile.name == "Ana")
+    }
+
+    /** Duas pessoas no mesmo aparelho: o que é de uma não vai para a conta da outra, e volta quando ela entra. */
+    @Test fun outraPessoaNoMesmoAparelho() = runBlocking {
+        val g = graph(); g.account.login(); g.account.setUsername("ana.souza"); g.store.update { s -> Garage.edit(s, s.car.id) { it.copy(info = CarProfile("Fiat", "Uno", 1994, 61), best = mapOf("0-100" to AccelResult("0-100", 9.9, 1))) }.let { it.copy(profile = it.profile.copy(name = "Ana")) } }
+        g.account.setPhoto(picture); g.account.sync(); val ana = g.store.state.value.profile.cars; val hers = fake.profile; val face = fake.photo; g.account.leave()
+        fake.id = "u2"; fake.profile = "{}"; fake.photo = null; fake.username = null; fake.isNew = true; g.account.login()
+        val s = g.store.state.value; assertEquals("", s.profile.name); assertTrue(s.profile.best.isEmpty() && s.profile.cars.size == 1 && s.car.best.isEmpty() && "Uno" !in fake.profile, fake.profile); assertNull(g.account.photo.value); assertNull(fake.photo, "a foto da outra pessoa não sobe"); g.account.leave()
+        fake.id = "u1"; fake.profile = hers; fake.photo = face; fake.username = "ana.souza"; fake.isNew = false; g.account.login(); assertEquals(ana, g.store.state.value.profile.cars); assertEquals("Ana", g.store.state.value.profile.name); assertTrue(g.account.photo.value != null)
+    }
+
+    @Test fun enviarCardSemConta() { val g = graph(); runBlocking { g.account.loadOptions() }; var join = false; show(g) { ShareCardSheet({ join = true }) {} }; see("Criar conta para enviar"); listOf("Imagem", "Arquivo").forEach { assertTrue(rule.onAllNodes(hasText(it)).fetchSemanticsNodes().isEmpty(), it) }; snap("98_enviar_sem_conta"); tap("Criar conta para enviar o link"); assertTrue(join) }
 
     private suspend fun Accounts.login() = enter(askCode(false, "ana@x.com"), "123456")
 

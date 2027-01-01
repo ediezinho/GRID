@@ -360,11 +360,12 @@ class ScreensTest {
     @Test @Config(qualifiers = "w411dp-h891dp-port-xhdpi") fun perfil() { kotlinx.coroutines.runBlocking { g.account.setPhoto(Bitmap.createBitmap(fakePhoto(), 0, 100, 900, 900)) }; shot("62_perfil") { ProfileSheet {} } }
     @Test @Config(qualifiers = "w411dp-h891dp-port-xhdpi") fun enviarCard() { garage(); shot("63_enviar_card") { ShareCardSheet({}) {} } }
     @Test @Config(qualifiers = "w411dp-h891dp-port-xhdpi") fun cortarFoto() = shot("64_cortar") { CropSheet(fakePhoto(), {}) {} }
-    /** As telas que aparecem dentro do celular da apresentação: site/scripts/intro.sh transforma em app/src/main/res/drawable-nodpi. */
-    @Test @Config(qualifiers = "w411dp-h891dp-port-xhdpi") fun introPainel() = shot("intro_painel") { Dash(0) }
-    @Test @Config(qualifiers = "w411dp-h891dp-port-xhdpi") fun introTrajeto() { trips(); val m = g.store.trips.value.first { it.favorite }; shot("intro_trajeto") { TripScreen(m) {} } }
-    @Test @Config(qualifiers = "w411dp-h891dp-port-xhdpi") fun introCorrida() { g.store.saveRun(run("1", "Piloto", 141230)); g.drive.arm(route); g.drive.race.value = app.grid.core.race.RaceStatus(app.grid.core.race.RacePhase.RUNNING, 62340, -840, 0.46f, ghost = GeoPoint(-23.7020, -46.6983)); shot("intro_corrida") { Dash(2) } }
-    @Test @Config(qualifiers = "w411dp-h891dp-port-xhdpi") fun introCard() { garage(); friends(); g.store.update { it.copy(profile = it.profile.copy(name = "Bia Reis", username = "bia.reis", cars = it.profile.cars.filter { c -> c.mine })) }; shot("intro_card") { PilotScreen({}) } }
+    /** O mapa da apresentação. Com -Dgrid.shots=PASTA sai intro_mapa.png; depois: ffmpeg -i intro_mapa.png -c:v libwebp -quality 80 app/src/main/res/drawable-nodpi/intro_mapa.webp */
+    @Test fun introMapa() {
+        val b = kotlinx.coroutines.runBlocking { app.grid.map.MapPainter.paint(g.tiles, StageMap.center, StageMap.ZOOM, 1f, StageMap.SIZE, app.grid.map.MapStyle.of(true)) }.bitmap; check(b.width == StageMap.SIZE)
+        for (p in DemoTrack.path) StageMap.at(p).let { check(it.x in 60f..1140f && it.y in 60f..1140f) { "pista fora do mapa: $it" } }
+        System.getProperty("grid.shots")?.let { d -> File(d).mkdirs(); File(d, "intro_mapa.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) } }
+    }
 
     @Test fun imagemDoCard() {
         val p = g.store.state.value.profile; val a = CardArt(rule.activity); val long = p.copy(name = "Maximiliano Albuquerque Neto", totalKm = 184220.0); val c = p.main
@@ -384,7 +385,7 @@ class ScreensTest {
         val s = g.store.state.value; val p1 = s.profile.main; val al = s.profile.cars.first { it.id == "al" }
         check(p1.id == main && p1.best["0-100"]!!.seconds == 11.24 && p1.topSpeed == 180.0 && p1.km == 1240.0) { "$p1" }
         check(al.best["0-100"]!!.seconds == 14.8 && al.topSpeed == 120.0 && al.km == 87.0 && s.profile.totalKm == 1243.0 && s.profile.best["0-100"]!!.seconds == 11.24) { "$al" }
-        val sent = g.store.exportProfile(); check("Mobi" !in sent && "Localiza" !in sent && "Gol GTI" in sent) { "carro alugado não vai para os amigos" }
+        val sent = g.store.exportRoute(route); check("Mobi" !in sent && "Localiza" !in sent && "Gol GTI" in sent) { "carro alugado não vai para os amigos" }
         d.useCar(main); check(g.store.state.value.driving == null)
     }
 

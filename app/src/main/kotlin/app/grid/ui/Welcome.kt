@@ -9,10 +9,10 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -36,9 +37,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.vector.PathParser
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
@@ -48,6 +47,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withLink
@@ -56,17 +56,18 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import app.grid.BuildConfig
-import app.grid.R
 import app.grid.account.AccountError
 import app.grid.account.googleToken
 import app.grid.core.model.*
+import app.grid.data.BRAND
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 enum class Step { INTRO, AUTH, CODE, NAME, PROFILE, CAR, LOOK, READY }
 
 /**
- * Primeira vez no app: apresentação, entrar ou criar conta e a configuração. Sem setup, é só o caminho da conta, aberto pela tela do piloto.
+ * Primeira vez no app: apresentação, entrar ou criar conta e a configuração. Sem setup, é só o caminho da conta:
+ * começa na apresentação para quem saiu da conta, ou direto em entrar quando aberto pela tela do piloto.
  * onDone recebe true quando a pessoa quer escolher o leitor em seguida.
  */
 @Composable
@@ -77,78 +78,82 @@ fun Welcome(start: Step = Step.INTRO, setup: Boolean, onDone: (Boolean) -> Unit,
     LaunchedEffect(Unit) { if (g.account.options.value == null) attempt { g.account.loadOptions() } }
 
     /** Entrou. Quem já tinha conta traz nome e carro prontos e pula o que não precisa responder de novo. */
+    val gate = start == Step.INTRO
+    /** Aparelho já configurado vai para o painel. Uma pessoa nova nele ainda diz quem é e qual é o carro. */
+    fun known() = !setup && (!gate || g.store.state.value.profile.name.isNotBlank())
     fun entered(isNew: Boolean) {
         val s = g.store.state.value
-        step = when { g.account.session.value?.username == null -> Step.NAME; !setup -> { onDone(false); return }; isNew || s.profile.name.isBlank() -> Step.PROFILE; else -> Step.LOOK }
+        step = when { g.account.session.value?.username == null -> Step.NAME; known() -> { onDone(false); return }; isNew || s.profile.name.isBlank() -> Step.PROFILE; else -> Step.LOOK }
     }
     val back: (() -> Unit)? = when (step) {
-        Step.INTRO, Step.NAME -> null; Step.AUTH -> { { if (setup) step = Step.INTRO else onLeave() } }; Step.CODE -> { { step = Step.AUTH } }
+        Step.INTRO, Step.NAME -> null; Step.AUTH -> { { if (gate) step = Step.INTRO else onLeave() } }; Step.CODE -> { { step = Step.AUTH } }
         Step.PROFILE -> if (g.account.session.collectAsState().value == null) { { step = Step.INTRO } } else null; Step.CAR -> { { step = Step.PROFILE } }; Step.LOOK -> { { step = Step.CAR } }; Step.READY -> { { step = Step.LOOK } }
     }
     // Na troca de tela a anterior ainda aparece por um instante, já sem ter para onde voltar.
     val goBack: () -> Unit = { back?.invoke() }
     BackHandler(back != null, goBack)
-    Crossfade(step, animationSpec = tween(220), label = "passo") { st ->
+    val skip = { if (known()) onDone(false) else step = Step.PROFILE }; val dark = LocalColors.current.dark
+    // Até entrar, a tela é da marca: vermelho do ícone. A cor da pessoa volta na configuração.
+    @Composable fun brand(on: Boolean, f: @Composable () -> Unit) = if (on) GridTheme(g, BRAND, dark, f) else f()
+    Crossfade(step, animationSpec = tween(220), label = "passo") { st -> brand(gate && st <= Step.NAME) {
         when (st) {
-            Step.INTRO -> Intro({ login = it; step = Step.AUTH }) { step = Step.PROFILE }
-            Step.AUTH -> Auth(login, phone, to, { phone = it; to = "" }, { to = it }, goBack, { login = !login }, if (setup) ({ step = Step.PROFILE }) else null, { codeId = it; step = Step.CODE }, ::entered)
+            Step.INTRO -> Intro({ login = it; step = Step.AUTH }, skip)
+            Step.AUTH -> Auth(login, phone, to, { phone = it; to = "" }, { to = it }, goBack, { login = !login }, if (gate) skip else null, { codeId = it; step = Step.CODE }, ::entered)
             Step.CODE -> Code(phone, to, codeId, { codeId = it }, goBack, ::entered)
-            Step.NAME -> Username { if (setup) step = Step.PROFILE else onDone(false) }
+            Step.NAME -> Username(skip)
             Step.PROFILE -> ProfileStep(goBack.takeIf { back != null }) { step = Step.CAR }
             Step.CAR -> CarStep(goBack) { step = Step.LOOK }
             Step.LOOK -> LookStep(goBack) { step = Step.READY }
             Step.READY -> ReadyStep(goBack) { link -> scope.launch { g.account.syncSoon(); onDone(link) } }
         }
-    }
+    } }
 }
 
 private val Night = Color(0xFF0B0D0F)
 
 // ---------------------------------------------------------------- Apresentação
 
-private class Slide(val image: Int, val text: String)
 private val slides = listOf(
-    Slide(R.drawable.intro_painel, "O painel do seu carro, do seu jeito."), Slide(R.drawable.intro_trajeto, "Cada trajeto gravado sozinho, com mapa e consumo."),
-    Slide(R.drawable.intro_corrida, "Corra contra o seu melhor tempo e o dos amigos."), Slide(R.drawable.intro_card, "Seus carros e suas marcas num card só seu."),
+    Scene.PANEL to "O painel do seu carro, do seu jeito.", Scene.FAULTS to "Veja as falhas e os sensores do carro pela OBD2.", Scene.TRIP to "Cada trajeto gravado sozinho, com mapa e consumo.",
+    Scene.RACE to "Corra contra o seu melhor tempo e o dos amigos.", Scene.CARD to "Seus carros e suas marcas num card só seu.",
 )
 
 @Composable
-private fun Intro(onAuth: (Boolean) -> Unit, onSkip: () -> Unit) {
+private fun Intro(onAuth: (Boolean) -> Unit, onSkip: () -> Unit) = GridTheme(LocalGraph.current, BRAND, true) {
     val g = LocalGraph.current; val c = LocalColors.current; val opt by g.account.options.collectAsState(); val session by g.account.session.collectAsState(); val pager = rememberPagerState { slides.size }
     // Passa sozinho; quem arrasta manda, e a contagem recomeça.
-    LaunchedEffect(pager.settledPage, pager.isScrollInProgress) { if (!pager.isScrollInProgress) { delay(4500); pager.animateScrollToPage((pager.settledPage + 1) % slides.size, animationSpec = tween(600)) } }
+    val held by pager.interactionSource.collectIsDraggedAsState()
+    LaunchedEffect(pager.settledPage, held) { if (!held) { delay(6500); pager.animateScrollToPage((pager.settledPage + 1) % slides.size, animationSpec = tween(600)) } }
     BoxWithConstraints(Modifier.fillMaxSize().background(Night)) {
-        val wide = maxWidth > maxHeight
-        @Composable fun hero(m: Modifier, phone: Dp) = Box(m.clipToBounds(), Alignment.BottomCenter) {
+        val full = maxHeight; val wide = maxWidth > maxHeight
+        /** Logo em cima e o aparelho embaixo dele, com a altura que sobrar em cada tela. */
+        @Composable fun hero(m: Modifier) = Box(m.clipToBounds()) {
             Canvas(Modifier.fillMaxSize()) {
                 drawRect(Brush.verticalGradient(listOf(mix(Night, c.accent, 0.62f), mix(Night, c.accent, 0.22f), Night)))
                 for (i in 0..3) { val x = size.width * (0.12f + i * 0.26f); val w = size.width * 0.1f; val k = size.height * 0.21f; drawPath(Path().apply { moveTo(x + k, 0f); lineTo(x + k + w, 0f); lineTo(x + w - k, size.height); lineTo(x - k, size.height); close() }, Brush.verticalGradient(listOf(c.accent.copy(alpha = 0.26f), Color.Transparent))) }
             }
-            HorizontalPager(pager, Modifier.fillMaxSize(), beyondViewportPageCount = 1) { i -> Box(Modifier.fillMaxSize(), Alignment.BottomCenter) {
-                // O aparelho sai por baixo da área, como se continuasse.
-                Box(Modifier.padding(top = 74.dp).width(phone).fillMaxHeight().clip(RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp)).background(Color(0xFF2B3035)).padding(start = 7.dp, end = 7.dp, top = 7.dp).clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))) {
-                    Image(painterResource(slides[i].image), null, Modifier.fillMaxWidth(), contentScale = ContentScale.FillWidth, alignment = Alignment.TopCenter)
-                }
-            } }
-            Box(Modifier.fillMaxWidth().height(90.dp).background(Brush.verticalGradient(listOf(Color.Transparent, Night))))
-            Box(Modifier.align(Alignment.TopCenter).windowInsetsPadding(WindowInsets.safeDrawing).padding(top = 24.dp)) { Logo(24.dp, Color.White) }
+            Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(if (wide) WindowInsetsSides.Top + WindowInsetsSides.Start else WindowInsetsSides.Top + WindowInsetsSides.Horizontal)), horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(Modifier.padding(vertical = if (full < 560.dp) 14.dp else 22.dp)) { Logo(if (full < 560.dp) 20.dp else 25.dp, Color.White) }
+                HorizontalPager(pager, Modifier.weight(1f).fillMaxWidth(), beyondViewportPageCount = 1) { i -> BoxWithConstraints(Modifier.fillMaxSize(), Alignment.TopCenter) {
+                    Stage(slides[i].first, pager.currentPage == i, minOf(maxWidth * 0.7f, maxOf(maxHeight * 0.72f, 180.dp), 420.dp), Modifier.fillMaxHeight())
+                } }
+            }
+            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(90.dp).background(Brush.verticalGradient(listOf(Color.Transparent, Night))))
         }
-        @Composable fun words(m: Modifier) = Column(m, Arrangement.SpaceEvenly, Alignment.CenterHorizontally) {
+        @Composable fun words(m: Modifier) = Column(m.verticalScroll(rememberScrollState()), Arrangement.spacedBy(18.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Box(Modifier.height(74.dp), Alignment.Center) { Crossfade(pager.currentPage, label = "frase") { Text(slides[it].text, color = Color.White, fontSize = 23.sp, lineHeight = 31.sp, textAlign = TextAlign.Center) } }
+                Box(Modifier.heightIn(min = 66.dp), Alignment.Center) { Crossfade(pager.currentPage, label = "frase") { Text(slides[it].second, Modifier.fillMaxWidth(), color = Color.White, fontSize = 23.sp, lineHeight = 31.sp, textAlign = TextAlign.Center, style = LocalTextStyle.current.copy(lineBreak = LineBreak.Heading)) } }
                 Row(Modifier.padding(top = 14.dp), Arrangement.spacedBy(11.dp)) { slides.indices.forEach { Box(Modifier.size(7.dp).clip(CircleShape).background(if (it == pager.currentPage) c.accent else Color(0xFF7D858B))) } }
             }
             Column(Modifier.widthIn(max = 460.dp).fillMaxWidth(), Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally) {
                 // Sem nenhum jeito de entrar ligado no servidor, a conta nem aparece.
-                if (opt?.any == false || session != null) Pill("Começar", onSkip) else { Pill("Entrar gratuitamente", { onAuth(false) }); Quiet("Fazer login", { onAuth(true) }, c.accent); Quiet("Continuar sem conta", onSkip) }
+                if (opt?.any == false || session != null) Pill("Começar", onSkip) else { Pill("Entrar gratuitamente", { onAuth(false) }); Quiet("Fazer login", { onAuth(true) }, mix(c.accent, Color.White, 0.35f)); Quiet("Continuar sem conta", onSkip) }
             }
         }
-        if (wide) Row(Modifier.fillMaxSize()) { hero(Modifier.weight(1f).fillMaxHeight(), min(this@BoxWithConstraints.maxHeight * 0.62f, 330.dp)); words(Modifier.weight(1f).fillMaxHeight().windowInsetsPadding(WindowInsets.safeDrawing).padding(24.dp)) }
-        else Column(Modifier.fillMaxSize()) { hero(Modifier.weight(1.32f).fillMaxWidth(), min(this@BoxWithConstraints.maxWidth * 0.62f, 330.dp)); words(Modifier.weight(1f).fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars).padding(horizontal = 24.dp, vertical = 8.dp)) }
+        if (wide) Row(Modifier.fillMaxSize()) { hero(Modifier.weight(1f).fillMaxHeight()); words(Modifier.weight(1f).fillMaxHeight().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical + WindowInsetsSides.End)).padding(24.dp)) }
+        else Column(Modifier.fillMaxSize()) { hero(Modifier.weight(1f).fillMaxWidth()); words(Modifier.heightIn(max = full).fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)).padding(start = 24.dp, end = 24.dp, top = 14.dp, bottom = 14.dp)) }
     }
 }
-
-private fun min(a: Dp, b: Dp) = if (a < b) a else b
 
 @Composable
 private fun Pill(text: String, onClick: () -> Unit, enabled: Boolean = true, outline: Boolean = false, icon: (@Composable () -> Unit)? = null) {

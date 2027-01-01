@@ -112,7 +112,7 @@ class MainActivity : ComponentActivity() {
         LaunchedEffect(dark) { window.setBackgroundDrawable(gridColors(androidx.compose.ui.graphics.Color.White, dark).bg.toArgb().toDrawable()); WindowCompat.getInsetsController(window, window.decorView).apply { isAppearanceLightStatusBars = !dark; isAppearanceLightNavigationBars = !dark } }
         GridTheme(g, s.accent, dark) {
             Root(g, openAlerts.value) { openAlerts.value = false }
-            if (s.onboarded) friendLink.value?.let { n -> FriendLinkSheet(n) { friendLink.value = null } }
+            if (s.onboarded && !s.gate) friendLink.value?.let { n -> FriendLinkSheet(n) { friendLink.value = null } }
             imported.value?.let { m -> Sheet("Importado", { imported.value = null }) { androidx.compose.material3.Text(m) } }
         }
     }
@@ -136,7 +136,7 @@ private sealed interface Nav { val key get() = when (this) { Home -> "home"; Men
 fun Root(g: Graph, openAlerts: Boolean = false, onAlerts: () -> Unit = {}) {
     val stack = remember { mutableStateListOf<Nav>(Nav.Home) }
     val s by g.store.state.collectAsState()
-    if (!s.onboarded) { Welcome(setup = true, onDone = { link -> g.store.update { it.copy(onboarded = true) }; if (link) stack += Nav.To(Screen.LINK) }); return }
+    if (!s.onboarded || s.gate) { Welcome(setup = !s.onboarded, onDone = { link -> while (stack.size > 1) stack.removeAt(stack.lastIndex); g.store.update { it.copy(onboarded = true, gate = false) }; if (link) stack += Nav.To(Screen.LINK) }); return }
     // Lê o mesmo valor que desenha as páginas: contagem e conteúdo mudam juntos, nunca um antes do outro.
     val pager = rememberPagerState { s.pages.size }
     // Quem volta encontra a lista como deixou: busca, dia aberto e rolagem.
@@ -158,7 +158,7 @@ fun Root(g: Graph, openAlerts: Boolean = false, onAlerts: () -> Unit = {}) {
             is Nav.To -> when (n.s) {
                 Screen.ROUTES -> RoutesScreen(::back) { stack += Nav.Course(it) }; Screen.TRIPS -> TripsScreen(::back, { stack += Nav.Share(it, Piece.MAP) }) { stack += Nav.Trip(it) }
                 Screen.FUEL -> FuelScreen(::back); Screen.DIAG -> DiagScreen(::back); Screen.SENSORS -> SensorsScreen(::back); Screen.PILOT -> PilotScreen(::back) { stack += Nav.Join }
-                Screen.PRESETS -> PresetsScreen(::back); Screen.LINK -> LinkScreen(::back); Screen.SETTINGS -> SettingsScreen(::back)
+                Screen.PRESETS -> PresetsScreen(::back); Screen.LINK -> LinkScreen(::back); Screen.SETTINGS -> SettingsScreen(::back) { stack += Nav.Join }
                 Screen.ALERTS -> AlertsScreen(::back) { stack += Nav.To(it) }
             }
         }

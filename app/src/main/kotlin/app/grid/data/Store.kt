@@ -21,6 +21,9 @@ import kotlinx.serialization.json.Json
 import java.io.File
 import java.util.UUID
 
+/** Vermelho do ícone: a cor de quem ainda não escolheu a sua. */
+const val BRAND = 0xFFE10600
+
 val GridJson = Json { ignoreUnknownKeys = true; encodeDefaults = true; coerceInputValues = true }
 
 fun newId(): String = UUID.randomUUID().toString().take(12)
@@ -62,7 +65,7 @@ class Store(context: Context, private val scope: CoroutineScope) {
     private fun load(): AppState {
         val s = runCatching { GridJson.decodeFromString<AppState>(stateFile.readText()) }
             .onFailure { if (stateFile.exists()) { Log.e("PITDASH", "estado ilegível, guardado como .bad", it); stateFile.copyTo(File(dir, "state.bad.json"), true) } }
-            .getOrNull() ?: AppState()
+            .getOrNull() ?: if (stateFile.exists()) AppState() else AppState(accent = BRAND)
         // Quem já usava o app não passa pela apresentação de primeira vez.
         return Garage.migrate(s.copy(onboarded = s.onboarded || stateFile.exists(),
             profile = if (s.profile.id.isEmpty()) s.profile.copy(id = newId()) else s.profile,
@@ -162,7 +165,6 @@ class Store(context: Context, private val scope: CoroutineScope) {
     // ---- compartilhar ----
     /** O que vai para outra pessoa: só os carros próprios, sem anotações. */
     private fun shareable() = _state.value.profile.let { p -> p.copy(cars = p.garage.filter { it.mine }.map { it.copy(note = "", litersSinceFill = 0.0) }) }
-    fun exportProfile() = GridJson.encodeToString(ShareFile(from = shareable()))
     fun exportRoute(r: Route) = GridJson.encodeToString(ShareFile(from = shareable(), route = r, runs = runs.value.filter { it.routeId == r.id }.take(20)))
 
     /** Importa um arquivo do PITDASH (.pitdash, ou .grid de versões antigas). O conteúdo vem de fora: valida tamanho e formato antes de guardar. */

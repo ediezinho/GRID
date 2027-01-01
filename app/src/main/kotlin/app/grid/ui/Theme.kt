@@ -55,7 +55,7 @@ val Display = FontFamily(Font(R.font.saira_display, FontWeight.Black))
 /** Algarismos de largura fixa: o número muda sem o texto tremer. */
 val Body = TextStyle(fontFamily = Saira, fontFeatureSettings = "tnum", fontSize = 15.sp)
 
-val Swatches = listOf(0xFF00D5C0, 0xFFFFD600, 0xFFE10600, 0xFFFF7A00, 0xFF2E9BFF, 0xFF7C5CFF, 0xFFFF2E93, 0xFF39E75F, 0xFFB6FF00, 0xFFFFFFFF, 0xFF9AA4AC, 0xFFC8A45C)
+val Swatches = listOf(0xFFE10600, 0xFF00D5C0, 0xFFFFD600, 0xFFFF7A00, 0xFF2E9BFF, 0xFF7C5CFF, 0xFFFF2E93, 0xFF39E75F, 0xFFB6FF00, 0xFFFFFFFF, 0xFF9AA4AC, 0xFFC8A45C)
 
 @Composable
 fun GridTheme(graph: Graph, accent: Long, dark: Boolean, content: @Composable () -> Unit) {

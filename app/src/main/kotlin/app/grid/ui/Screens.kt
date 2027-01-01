@@ -368,12 +368,17 @@ fun PresetsScreen(onBack: () -> Unit) {
 }
 
 @Composable
-fun SettingsScreen(onBack: () -> Unit) = Frame("Ajustes", onBack) {
+fun SettingsScreen(onBack: () -> Unit, onJoin: () -> Unit = {}) = Frame("Ajustes", onBack) {
     val g = LocalGraph.current; val ctx = LocalContext.current; val s by g.store.state.collectAsState(); val c = LocalColors.current; val scope = rememberCoroutineScope()
     val up by Updater.state.collectAsState(); var msg by remember { mutableStateOf<String?>(null) }
     val cam = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> if (ok) g.store.update { it.copy(autoRecord = true) } else msg = "Sem permissão de câmera não dá para gravar" }
     Scroll {
         msg?.let { Text(it, color = c.accentText) }
+        val session by g.account.session.collectAsState(); var out by remember { mutableStateOf(false) }; if (out) LeaveAccount { out = false }
+        Panel { Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f).padding(end = 12.dp)) { Heading("Conta"); Dim(session?.let { k -> k.username?.let { "@$it" } ?: s.profile.name.ifBlank { "Você entrou" } } ?: "Você está usando sem conta") }
+            if (session != null) Action("Sair da conta", { out = true }, primary = false) else Action("Entrar", onJoin)
+        } }
         Panel { Heading("Cor"); Spacer(Modifier.height(10.dp)); ColorPicker(s.accent) { v -> g.store.update { it.copy(accent = v) } } }
         Panel {
             Heading("Tema"); Spacer(Modifier.height(10.dp)); Choice(ThemeMode.entries, s.theme, { it.label }, { v -> g.store.update { it.copy(theme = v) } })
@@ -416,7 +421,6 @@ fun SettingsScreen(onBack: () -> Unit) = Frame("Ajustes", onBack) {
                 is UpdateState.Downloading -> Text("Baixando ${(u.progress * 100).toInt()}%"); is UpdateState.Message -> Text(u.text); UpdateState.Checking -> Text("Verificando"); UpdateState.None -> Unit
             }
             if (Updater.enabled && up !is UpdateState.Available) Action("Procurar atualização", { Updater.check(ctx, g.scope, false) }, icon = Ico.REFRESH, primary = false)
-            Action("Ver a apresentação de novo", { g.store.update { it.copy(onboarded = false) } }, Modifier.padding(top = 8.dp), primary = false)
             if (remember { CrashLog.file(ctx).exists() }) Action("Enviar relatório de falha", { share(ctx, CrashLog.file(ctx), "text/plain") }, Modifier.padding(top = 8.dp), Ico.WARN, primary = false)
         }
     }

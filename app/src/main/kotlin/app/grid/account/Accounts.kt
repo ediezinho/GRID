@@ -11,6 +11,7 @@ import app.grid.core.telemetry.AccelResult
 import app.grid.data.GridJson
 import app.grid.data.Store
 import app.grid.data.writeAtomic
+import app.grid.data.newId
 import app.grid.share.CardArt
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -73,6 +74,8 @@ class Accounts(private val ctx: Context, private val store: Store, private val s
     val options = MutableStateFlow<AuthOptions?>(null)
     private val busy = Mutex()
 
+    // Quem entrou antes de o aparelho anotar de quem é a conta.
+    init { _session.value?.let { k -> if (store.state.value.owner.isEmpty()) store.update { it.copy(owner = k.id) } } }
     init { scope.launch(Dispatchers.IO) { if (photoFile.exists()) _photo.value = BitmapFactory.decodeFile(photoFile.path) } }
 
     private fun keep(s: Session?) { _session.value = s; runCatching { if (s == null) file.delete() else file.writeAtomic(GridJson.encodeToString(s)) }.onFailure { Log.e("PITDASH", "conta", it) } }
@@ -99,11 +102,27 @@ class Accounts(private val ctx: Context, private val store: Store, private val s
 
     /** Devolve se a conta acabou de nascer. */
     private suspend fun enter(r: LoginReply): Boolean {
-        keep(Session(r.token, r.user.id))
+        seat(r.user.id); keep(Session(r.token, r.user.id))
         store.update { s -> Garage.merge(s, r.user.driver(), r.user.profile.removed, fresh = !r.isNew).let { it.copy(profile = it.profile.copy(username = r.user.username.orEmpty())) } }
         // Já entrou: se o resto falhar agora, a próxima abertura termina.
         runCatching { sync() }.onFailure { if (it is CancellationException) throw it; Log.w("PITDASH", "primeira cópia da conta", it) }
         return r.isNew
+    }
+
+    /** O que é de cada conta neste aparelho. */
+    @Serializable private data class Seat(val profile: DriverProfile, val removed: Set<String> = emptySet(), val driving: String? = null, val fuel: List<FuelEntry> = emptyList(), val friends: List<Friend> = emptyList())
+    /** Entrou outra pessoa: guarda os carros, marcas, amigos e a foto de quem estava e traz os dela, para um não ir parar na conta do outro. */
+    private suspend fun seat(id: String) = withContext(Dispatchers.IO) {
+        val s = store.state.value; if (s.owner == id) return@withContext
+        if (s.owner.isNotEmpty()) {
+            fun at(who: String, ext: String) = File(ctx.filesDir, "contas/" + who.filter { it.isLetterOrDigit() || it == '-' } + ".$ext").also { it.parentFile?.mkdirs() }
+            at(s.owner, "json").writeAtomic(GridJson.encodeToString(Seat(s.profile, s.removedCars, s.driving, s.fuel, s.friends)))
+            at(s.owner, "jpg").let { old -> old.delete(); if (photoFile.exists()) photoFile.copyTo(old, true) }
+            val k = runCatching { GridJson.decodeFromString<Seat>(at(id, "json").readText()) }.getOrNull() ?: Seat(DriverProfile(newId()))
+            store.update { Garage.migrate(it.copy(profile = k.profile, removedCars = k.removed, driving = k.driving, fuel = k.fuel, friends = k.friends, litersSinceFill = 0.0), ::newId) }
+            photoFile.delete(); at(id, "jpg").let { if (it.exists()) it.copyTo(photoFile, true) }; _photo.value = if (photoFile.exists()) BitmapFactory.decodeFile(photoFile.path) else null
+        }
+        store.update { it.copy(owner = id) }
     }
 
     private fun UserView.driver() = profile.driver(id)
@@ -113,9 +132,10 @@ class Accounts(private val ctx: Context, private val store: Store, private val s
     suspend fun isFree(username: String): Boolean = call<NameReply>("GET", "names/" + java.net.URLEncoder.encode(username, "UTF-8")).free
     suspend fun setUsername(username: String) = took(call("PUT", "me", mapOf("username" to username)))
     suspend fun setPublic(on: Boolean) = took(read(raw("PUT", "me", """{"public":$on}""".encodeToByteArray())))
-    suspend fun leave() { runCatching { raw("POST", "auth/logout") }.onFailure { if (it is CancellationException) throw it }; forget() }
-    suspend fun erase() { raw("DELETE", "me"); forget() }
-    private fun forget() { keep(null); store.update { it.copy(profile = it.profile.copy(username = "")) } }
+    /** Sai na hora, mesmo sem internet. O servidor fica sabendo em seguida. */
+    fun leave() { val t = _session.value?.token; forget(); if (t != null) scope.launch(Dispatchers.IO) { runCatching { wire.send("POST", "/v1/auth/logout", t, null, "application/json") } } }
+    suspend fun erase() { raw("DELETE", "me"); forget(); store.update { it.copy(owner = "") } }
+    private fun forget() { keep(null); store.update { it.copy(gate = true, profile = it.profile.copy(username = "")) } }
 
     // ---- perfil ----
     private fun mine(s: AppState): CloudProfile = CloudProfile(s.profile.name.take(30), s.profile.cars, s.removedCars, s.profile.topSpeed, s.profile.best, s.profile.totalKm, level(s))

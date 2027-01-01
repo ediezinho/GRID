@@ -55,14 +55,13 @@ private enum class Pane { PROFILE, ADD, OTHER, SHARE }
 fun PilotScreen(onBack: () -> Unit, onJoin: () -> Unit = {}) {
     val g = LocalGraph.current; val c = LocalColors.current; val s by g.store.state.collectAsState(); val p = s.profile; val cars = p.garage
     val session by g.account.session.collectAsState(); val opt by g.account.options.collectAsState()
-    var pane by remember { mutableStateOf<Pane?>(null) }; var edit by remember { mutableStateOf<String?>(null) }; var note by remember { mutableStateOf<String?>(null) }; var versus by remember { mutableStateOf<Friend?>(null) }
+    var pane by remember { mutableStateOf<Pane?>(null) }; var edit by remember { mutableStateOf<String?>(null) }; var versus by remember { mutableStateOf<Friend?>(null) }
     var shown by remember(s.driving) { mutableStateOf(s.car.id) }; val car = cars.firstOrNull { it.id == shown } ?: s.car
     LaunchedEffect(Unit) { if (opt == null) attempt { g.account.loadOptions() } }
     when (pane) { Pane.PROFILE -> ProfileSheet { pane = null }; Pane.ADD -> CarSheet(null) { pane = null }; Pane.OTHER -> OtherCarSheet { pane = null }; Pane.SHARE -> ShareCardSheet(onJoin) { pane = null }; null -> Unit }
     cars.firstOrNull { it.id == edit }?.let { CarSheet(it) { edit = null } }
     versus?.let { f -> VersusSheet(f) { versus = null } }
-    Frame("Piloto e amigos", onBack, { ImportButton { note = it }; Tap(Ico.SHARE, "Enviar meu card", { pane = Pane.SHARE }) }) { Scroll {
-        note?.let { Text(it, color = c.accentText) }
+    Frame("Piloto e amigos", onBack, { Tap(Ico.SHARE, "Enviar meu card", { pane = Pane.SHARE }) }) { Scroll {
         PlayerCard(carId = car.id, onCar = { shown = it })
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { Action("Enviar meu card", { pane = Pane.SHARE }, Modifier.weight(1f), Ico.SHARE); Action("Editar perfil", { pane = Pane.PROFILE }, Modifier.weight(1f), Ico.PENCIL, primary = false) }
         if (session == null && opt?.any == true) Panel(onClick = onJoin) { Row(verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text("Crie sua conta grátis", fontWeight = FontWeight.Bold); Dim("Guarde seu perfil, use em outro aparelho e mande seu card por link") }; Icon(Ico.NEXT, 22.dp) } }
@@ -203,10 +202,13 @@ internal fun PhotoEdit(name: String, onError: (String) -> Unit) {
 }
 
 @Composable
+internal fun LeaveAccount(onClose: () -> Unit) { val g = LocalGraph.current; Confirm("Sair da conta?", "O app volta para a tela de entrada. Seus trajetos, carros e marcas continuam guardados neste aparelho.", "Sair", onClose) { g.account.leave() } }
+
+@Composable
 fun ProfileSheet(onClose: () -> Unit) {
     val g = LocalGraph.current; val c = LocalColors.current; val scope = rememberCoroutineScope(); val s by g.store.state.collectAsState(); val session by g.account.session.collectAsState()
     var n by remember { mutableStateOf(s.profile.name) }; var user by remember { mutableStateOf(session?.username.orEmpty()) }; var msg by remember { mutableStateOf<String?>(null) }; var busy by remember { mutableStateOf(false) }; var out by remember { mutableStateOf(false) }; var erase by remember { mutableStateOf(false) }
-    if (out) Confirm("Sair da conta?", "Seus trajetos, carros e marcas continuam neste aparelho.", "Sair", { out = false }) { g.scope.launch { g.account.leave() }; onClose() }
+    if (out) LeaveAccount { out = false }
     if (erase) Confirm("Apagar a conta?", "Seu perfil, sua foto e o link do card somem do servidor na hora, sem volta. O que está neste aparelho continua aqui.", "Apagar conta", { erase = false }) { scope.launch { busy = true; val e = attempt { g.account.erase() }; busy = false; if (e == null) onClose() else msg = e } }
     Sheet("Seu perfil", onClose) {
         PhotoEdit(n) { msg = it }
@@ -246,12 +248,8 @@ fun ShareCardSheet(onJoin: () -> Unit, onClose: () -> Unit) {
         if (session != null) {
             Action(if (busy) "Preparando" else "Enviar link", { scope.launch { busy = true; msg = attempt { sendLink(ctx, g.account.link()) }; busy = false } }, Modifier.fillMaxWidth(), Ico.SHARE, enabled = !busy)
             if (session?.public != true) Dim("Ao enviar, quem tiver o link passa a ver seu nome, foto, carros e marcas. Você pode fechar em Editar perfil.")
-        } else if (opt?.any == true) { Action("Criar conta para enviar o link", { onClose(); onJoin() }, Modifier.fillMaxWidth()); Dim("Com a conta, o card chega no WhatsApp como uma prévia grande que abre no app do seu amigo.") }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Action("Imagem", { art?.let { a -> scope.launch { val f = withContext(Dispatchers.IO) { MediaBox.write(ctx, a, false) }; share(ctx, f, "image/jpeg") } } }, Modifier.weight(1f), Ico.IMAGE, primary = session == null && opt?.any != true, enabled = art != null)
-            Action("Arquivo", { shareText(ctx, "Piloto ${s.profile.name}", g.store.exportProfile()) }, Modifier.weight(1f), Ico.SAVE, primary = false)
-        }
-        Dim("O arquivo funciona sem internet: seu amigo abre com o PITDASH e vocês comparam tempos.")
+        } else if (opt?.any == false) Dim("O envio por link ainda não está disponível. Tente de novo mais tarde.", size = 15)
+        else { Action("Criar conta para enviar o link", { onClose(); onJoin() }, Modifier.fillMaxWidth()); Dim("É grátis. O card chega no WhatsApp com a imagem grande e abre no app do seu amigo.") }
     }
 }
 
