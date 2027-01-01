@@ -360,6 +360,36 @@ class ScreensTest {
     @Test @Config(qualifiers = "w411dp-h891dp-port-xhdpi") fun perfil() { kotlinx.coroutines.runBlocking { g.account.setPhoto(Bitmap.createBitmap(fakePhoto(), 0, 100, 900, 900)) }; shot("62_perfil") { ProfileSheet {} } }
     @Test @Config(qualifiers = "w411dp-h891dp-port-xhdpi") fun enviarCard() { garage(); shot("63_enviar_card") { ShareCardSheet({}) {} } }
     @Test @Config(qualifiers = "w411dp-h891dp-port-xhdpi") fun cortarFoto() = shot("64_cortar") { CropSheet(fakePhoto(), {}) {} }
+    private fun back(b: CardBack, name: String = "Eduardo Cardoso") = g.store.update { it.copy(profile = it.profile.copy(back = b.key, name = name)) }
+    private fun scenery() = Bitmap.createScaledBitmap(Bitmap.createBitmap(fakePhoto(), 0, 200, 900, 600), 960, 640, true)
+    @Test @Config(qualifiers = "w411dp-h1500dp-port-xhdpi") fun cardEditar() { garage(); back(CardBack.CHAINS); shot("66_editar_card", accent = 0xFF2E36FF) { CardStudio({}) {} } }
+    @Test @Config(qualifiers = "w411dp-h891dp-port-xhdpi") fun cardEditarClaro() { kotlinx.coroutines.runBlocking { g.account.setScene(scenery()) }; shot("66b_editar_card_claro", dark = false, accent = 0xFFE10600) { CardStudio({}) {} } }
+    @Test @Config(qualifiers = "w1024dp-h600dp-land-mdpi") fun cardEditarMultimidia() { garage(); back(CardBack.FLAG); shot("66c_editar_card_multimidia") { CardStudio({}) {} } }
+    private fun plates(name: String, l: List<CardBack>, hue: Long) { val p = g.store.state.value.profile.copy(name = "Eduardo Cardoso", username = "eduardo", level = 6, accent = hue); val s = scenery(); val f = fakePhoto()
+        shot(name, accent = hue) { androidx.compose.foundation.layout.Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp)) { l.forEach { b -> CallingCard(p.copy(back = b.key), null, own = f, scene = s) }; l.forEach { b -> CallingCardBig(p.copy(back = b.key), null, f) } } } }
+    @Test @Config(qualifiers = "w411dp-h1700dp-port-xhdpi") fun fundos1() = plates("67_fundos_1", CardBack.entries.subList(1, 7) - CardBack.PHOTO, 0xFF2E36FF)
+    @Test @Config(qualifiers = "w411dp-h1700dp-port-xhdpi") fun fundos2() = plates("67_fundos_2", CardBack.entries.subList(7, 13), 0xFFFFD600)
+    /** A imagem do link usa o mesmo fundo, com e sem foto, e cabe no limite do WhatsApp. */
+    @Test fun fundosNoLink() { val a = CardArt(rule.activity); val p = g.store.state.value.profile.copy(name = "Eduardo Cardoso"); val sheet = Bitmap.createBitmap(2000, 1000, Bitmap.Config.ARGB_8888); val c = android.graphics.Canvas(sheet); val s = scenery(); val seen = HashSet<Int>()
+        CardBack.entries.forEachIndexed { i, b -> val art = a.draw(p.copy(back = b.key), p.main, 8, 0xFF2E36FF.toInt(), if (i % 2 == 0) fakePhoto() else null, s); check(CardArt.jpeg(art, 290_000).size <= 290_000) { "$b: grande demais" }; check(seen.add(art.getPixel(980, 300) * 31 + art.getPixel(700, 260))) { "$b igual a outro" }
+            c.drawBitmap(art, null, android.graphics.RectF(i % 5 * 400f, i / 5 * 333f, i % 5 * 400f + 330f, i / 5 * 333f + 330f), android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG)) }
+        System.getProperty("grid.shots")?.let { d -> File(d).mkdirs(); File(d, "68_fundos_link.png").outputStream().use { sheet.compress(Bitmap.CompressFormat.PNG, 100, it) } } }
+    /** No card grande o fundo anda; na lista fica parado. Com -Dgrid.video grava os quadros. */
+    @Test @Config(qualifiers = "w411dp-h700dp-port-xhdpi") fun cardAoVivo() { garage(); back(CardBack.CHAINS); val p = g.store.state.value.profile.copy(username = "eduardo", level = 6, accent = 0xFF2E36FF); val dir = System.getProperty("grid.video")?.let { File(it) }?.also { it.mkdirs() }
+        shot("66d_garagem_correntes", accent = 0xFF2E36FF) { androidx.compose.foundation.layout.Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp)) { PlayerCard(carId = "eu", onCar = {}); CallingCardBig(p.copy(name = "Eduardo Cardoso", back = "flag"), null, fakePhoto()); CallingCard(p.copy(name = "Rafa Lima", back = "chains"), null) } }
+        val v = rule.activity.window.decorView; fun frame() = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888).also { b -> rule.runOnUiThread { v.draw(android.graphics.Canvas(b)) } }
+        val a = frame(); repeat(if (dir == null) 10 else 150) { i -> rule.mainClock.advanceTimeBy(32); if (dir != null) File(dir, "f%03d.jpg".format(i)).outputStream().use { frame().compress(Bitmap.CompressFormat.JPEG, 92, it) } }; val b = frame()
+        fun part(x: Bitmap, from: Int, to: Int) = Bitmap.createBitmap(x, 0, from, x.width, to - from)
+        val px = rule.activity.resources.displayMetrics.density; val end = rule.onNode(androidx.compose.ui.test.hasText("Rafa Lima")).fetchSemanticsNode().boundsInRoot
+        check(!part(a, 0, (150 * px).toInt()).sameAs(part(b, 0, (150 * px).toInt()))) { "o card grande não anda" }; check(part(a, end.top.toInt(), end.bottom.toInt()).sameAs(part(b, end.top.toInt(), end.bottom.toInt()))) { "a lista não deveria andar" } }
+    /** Os animados mudam de um instante para o outro, e a corrente volta ao começo sem salto. */
+    @Test fun fundosAnimados() { val sheet = Bitmap.createBitmap(1440, 640, Bitmap.Config.ARGB_8888); val c = android.graphics.Canvas(sheet)
+        listOf(CardBack.CHAINS, CardBack.FLAG).forEachIndexed { y, b -> val d = CardScene.load(rule.activity.resources, b, 0xFF2E36FF.toInt(), null)!!
+            fun at(t: Float) = Bitmap.createBitmap(480, 320, Bitmap.Config.ARGB_8888).also { d.draw(android.graphics.Canvas(it), 480f, 320f, t, false) }
+            val l = listOf(at(0f), at(0.5f), at(1f)); check(!l[0].sameAs(l[1]) && !l[1].sameAs(l[2])); l.forEachIndexed { x, k -> c.drawBitmap(k, x * 480f, y * 320f, null) }
+            if (b == CardBack.CHAINS) { val z = at(6.25f); var diff = 0L; for (i in 0 until 480 step 3) for (j in 0 until 320 step 3) diff += kotlin.math.abs((z.getPixel(i, j) and 0xFF) - (l[0].getPixel(i, j) and 0xFF)); check(diff / (160 * 107) < 3) { "salto na emenda: $diff" } }
+            val big = Bitmap.createBitmap(1080, 720, Bitmap.Config.ARGB_8888); val k = android.graphics.Canvas(big); repeat(5) { d.draw(k, 1080f, 720f, it / 60f) }; val t0 = System.nanoTime(); repeat(60) { d.draw(k, 1080f, 720f, it / 60f) }; println("FUNDO $b ${(System.nanoTime() - t0) / 60 / 1000} us por quadro no processador") }
+        System.getProperty("grid.shots")?.let { d -> File(d).mkdirs(); File(d, "69_animados.png").outputStream().use { sheet.compress(Bitmap.CompressFormat.PNG, 100, it) } } }
     /** Níveis de um a quatro dígitos e cores difíceis de ler por cima. */
     @Test @Config(qualifiers = "w411dp-h1100dp-port-xhdpi") fun cardsDeJogador() { val p = g.store.state.value.profile; shot("65_cards") { androidx.compose.foundation.layout.Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp)) {
         CallingCardBig(p.copy(name = "Eduardo", username = "eduardo", level = 2, accent = 0xFF2E36FF), null, fakePhoto())

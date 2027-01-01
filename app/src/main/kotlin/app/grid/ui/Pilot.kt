@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -56,15 +57,16 @@ private enum class Pane { PROFILE, ADD, OTHER, SHARE }
 fun PilotScreen(onBack: () -> Unit, onJoin: () -> Unit = {}, onSearch: () -> Unit = {}) {
     val g = LocalGraph.current; val c = LocalColors.current; val s by g.store.state.collectAsState(); val p = s.profile; val cars = p.garage
     val session by g.account.session.collectAsState(); val opt by g.account.options.collectAsState()
-    var pane by remember { mutableStateOf<Pane?>(null) }; var edit by remember { mutableStateOf<String?>(null) }; var versus by remember { mutableStateOf<Friend?>(null) }
+    var pane by remember { mutableStateOf<Pane?>(null) }; var edit by remember { mutableStateOf<String?>(null) }; var versus by remember { mutableStateOf<Friend?>(null) }; var studio by rememberSaveable { mutableStateOf(false) }
     var shown by remember(s.driving) { mutableStateOf(s.car.id) }; val car = cars.firstOrNull { it.id == shown } ?: s.car
     LaunchedEffect(Unit) { if (opt == null) attempt { g.account.loadOptions() } }
+    if (studio) { CardStudio(onJoin) { studio = false }; return }
     when (pane) { Pane.PROFILE -> ProfileSheet { pane = null }; Pane.ADD -> CarSheet(null) { pane = null }; Pane.OTHER -> OtherCarSheet { pane = null }; Pane.SHARE -> ShareCardSheet(onJoin) { pane = null }; null -> Unit }
     cars.firstOrNull { it.id == edit }?.let { CarSheet(it) { edit = null } }
     versus?.let { f -> VersusSheet(f) { versus = null } }
     Frame("Piloto e amigos", onBack, { Tap(Ico.SEARCH, "Procurar pilotos", onSearch); Tap(Ico.SHARE, "Enviar meu card", { pane = Pane.SHARE }) }) { Scroll {
         PlayerCard(carId = car.id, onCar = { shown = it })
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { Action("Enviar meu card", { pane = Pane.SHARE }, Modifier.weight(1f), Ico.SHARE); Action("Editar perfil", { pane = Pane.PROFILE }, Modifier.weight(1f), Ico.PENCIL, primary = false) }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { Action("Editar meu card", { studio = true }, Modifier.weight(1f), Ico.PALETTE); Action("Editar perfil", { pane = Pane.PROFILE }, Modifier.weight(1f), Ico.PENCIL, primary = false) }
         if (session == null && opt?.any == true) Panel(onClick = onJoin) { Row(verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text("Crie sua conta grátis", fontWeight = FontWeight.Bold); Dim("Guarde seu perfil, use em outro aparelho e mande seu card por link") }; Icon(Ico.NEXT, 22.dp) } }
 
         Heading("Garagem")
@@ -162,27 +164,27 @@ fun OtherCarSheet(onClose: () -> Unit) {
 
 /** Escolher na galeria e enquadrar. Devolve a função que abre o seletor. */
 @Composable
-internal fun rememberPhotoPick(onError: (String) -> Unit): () -> Unit {
+internal fun rememberPhotoPick(onError: (String) -> Unit, outW: Int = 512, outH: Int = 512, onPick: (suspend (Bitmap) -> Unit)? = null): () -> Unit {
     val g = LocalGraph.current; val ctx = LocalContext.current; val scope = rememberCoroutineScope(); var raw by remember { mutableStateOf<Bitmap?>(null) }
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { u -> if (u != null) scope.launch { try { raw = MediaBox.photo(ctx, u).frame } catch (e: CancellationException) { throw e } catch (e: Exception) { onError("Não foi possível abrir esta foto. Tente outra") } } }
-    raw?.let { b -> CropSheet(b, { raw = null }) { out -> raw = null; g.scope.launch { attempt { g.account.setPhoto(out) } } } }
+    raw?.let { b -> CropSheet(b, { raw = null }, outW, outH) { out -> raw = null; g.scope.launch { attempt { if (onPick != null) onPick(out) else g.account.setPhoto(out) } } } }
     return { runCatching { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }.onFailure { onError("Este aparelho não tem galeria de fotos") } }
 }
 
 @Composable
-fun CropSheet(b: Bitmap, onClose: () -> Unit, onDone: (Bitmap) -> Unit) = Sheet("Ajuste a foto", onClose) {
-    var zoom by remember { mutableFloatStateOf(1f) }; var move by remember { mutableStateOf(Offset.Zero) }; var side by remember { mutableIntStateOf(1) }; val img = remember(b) { b.asImageBitmap() }
-    fun scale() = side / min(b.width, b.height).toFloat() * zoom
+fun CropSheet(b: Bitmap, onClose: () -> Unit, outW: Int = 512, outH: Int = 512, onDone: (Bitmap) -> Unit) = Sheet("Ajuste a foto", onClose) {
+    var zoom by remember { mutableFloatStateOf(1f) }; var move by remember { mutableStateOf(Offset.Zero) }; var side by remember { mutableIntStateOf(1) }; val tall = side * outH / outW; val img = remember(b) { b.asImageBitmap() }
+    fun scale() = max(side / b.width.toFloat(), tall / b.height.toFloat()) * zoom
     /** A foto cobre sempre o quadro inteiro. */
-    fun keep(o: Offset): Offset { val mx = max(0f, (b.width * scale() - side) / 2); val my = max(0f, (b.height * scale() - side) / 2); return Offset(o.x.coerceIn(-mx, mx), o.y.coerceIn(-my, my)) }
-    Canvas(Modifier.widthIn(max = 340.dp).fillMaxWidth().aspectRatio(1f).align(Alignment.CenterHorizontally).clip(RoundedCornerShape(16.dp)).clipToBounds().onSizeChanged { side = it.width }.pointerInput(b) { detectTransformGestures { _, pan, z, _ -> zoom = (zoom * z).coerceIn(1f, 5f); move = keep(move + pan) } }) {
+    fun keep(o: Offset): Offset { val mx = max(0f, (b.width * scale() - side) / 2); val my = max(0f, (b.height * scale() - tall) / 2); return Offset(o.x.coerceIn(-mx, mx), o.y.coerceIn(-my, my)) }
+    Canvas(Modifier.widthIn(max = if (outW == outH) 340.dp else 440.dp).fillMaxWidth().aspectRatio(outW / outH.toFloat()).align(Alignment.CenterHorizontally).clip(RoundedCornerShape(16.dp)).clipToBounds().onSizeChanged { side = it.width }.pointerInput(b) { detectTransformGestures { _, pan, z, _ -> zoom = (zoom * z).coerceIn(1f, 5f); move = keep(move + pan) } }) {
         val k = scale(); val w = b.width * k; val h = b.height * k
         drawImage(img, dstOffset = IntOffset(((size.width - w) / 2 + move.x).toInt(), ((size.height - h) / 2 + move.y).toInt()), dstSize = IntSize(w.toInt() + 1, h.toInt() + 1))
     }
     Dim("Arraste para posicionar e use dois dedos para ampliar.")
     Action("Usar esta foto", {
-        val out = Bitmap.createBitmap(512, 512, Bitmap.Config.ARGB_8888); val q = 512f / side; val k = scale() * q; val w = b.width * k; val h = b.height * k
-        android.graphics.Canvas(out).drawBitmap(b, null, android.graphics.RectF((512 - w) / 2 + move.x * q, (512 - h) / 2 + move.y * q, (512 + w) / 2 + move.x * q, (512 + h) / 2 + move.y * q), android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG)); onDone(out)
+        val out = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888); val q = outW.toFloat() / side; val k = scale() * q; val w = b.width * k; val h = b.height * k
+        android.graphics.Canvas(out).drawBitmap(b, null, android.graphics.RectF((outW - w) / 2 + move.x * q, (outH - h) / 2 + move.y * q, (outW + w) / 2 + move.x * q, (outH + h) / 2 + move.y * q), android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG)); onDone(out)
     }, Modifier.fillMaxWidth())
 }
 
@@ -238,7 +240,7 @@ internal fun sendLink(ctx: Context, text: String) = runCatching { ctx.startActiv
 @Composable
 fun ShareCardSheet(onJoin: () -> Unit, onClose: () -> Unit) {
     val g = LocalGraph.current; val c = LocalColors.current; val ctx = LocalContext.current; val scope = rememberCoroutineScope(); val s by g.store.state.collectAsState(); val session by g.account.session.collectAsState(); val opt by g.account.options.collectAsState(); val photo by g.account.photo.collectAsState()
-    val art by produceState<Bitmap?>(null, s.profile, s.accent, photo) { value = withContext(Dispatchers.Default) { g.account.drawCard() } }
+    val scene by g.account.scene.collectAsState(); val art by produceState<Bitmap?>(null, s.profile, s.accent, photo, scene) { value = withContext(Dispatchers.Default) { g.account.drawCard() } }
     var msg by remember { mutableStateOf<String?>(null) }; var busy by remember { mutableStateOf(false) }
     Sheet("Enviar meu card", onClose) {
         // Como chega na conversa: capa grande, nome, carro e o endereço.

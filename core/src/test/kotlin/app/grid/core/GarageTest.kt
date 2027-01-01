@@ -69,4 +69,11 @@ class GarageTest {
         val l = TripLog.legs(listOf(q(0, -8000.0)) + (1..10).map { q(it * 1000, it * 16.0) } + listOf(q(11_000, null)) + (40..50).map { q(it * 1000, it * 16.0) })
         assertEquals(listOf(10, 11), l.map { it.size }); assertEquals(1, TripLog.legs((0..60).map { q(it * 1000, it * 30.0) }).size)
     }
+
+    /** O fundo do card segue quem mexeu por último, e um fundo de versão mais nova não se perde. */
+    @Test fun fundoDoCard() {
+        assertEquals(CardBack.entries.size, CardBack.entries.map { it.key }.toSet().size); assertEquals(CardBack.LANES, CardBack.of("do futuro"))
+        val s = Garage.migrate(AppState(profile = DriverProfile("a", "Ana"))) { "x" }; val p = s.profile; fun go(here: String, there: String, base: String?, fresh: Boolean = false) = Garage.merge(s.copy(profile = p.copy(back = here)), p.copy(back = there), emptySet(), fresh, base?.let { p.copy(back = it) }).profile.back
+        assertEquals("rain", go("", "rain", "")); assertEquals("flag", go("flag", "rain", "rain")); assertEquals("flag", go("flag", "rain", "nuts")); assertEquals("do futuro", go("", "do futuro", "")); assertEquals("rain", go("flag", "rain", null, true))
+    }
 }

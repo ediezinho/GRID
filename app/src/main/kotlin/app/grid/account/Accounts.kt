@@ -30,12 +30,12 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /** Conta neste aparelho. Fica num arquivo à parte, fora do backup: a chave não deve sair daqui. */
-@Serializable data class Session(val token: String, val id: String, val username: String? = null, val public: Boolean = false, val listed: Boolean = false, /** Quando a foto daqui foi enviada; -1 é foto nova esperando envio. */ val photoAt: Long = 0, val card: String = "", val cardAt: Long = 0,
+@Serializable data class Session(val token: String, val id: String, val username: String? = null, val public: Boolean = false, val listed: Boolean = false, /** Quando a foto daqui foi enviada; -1 é foto nova esperando envio. */ val photoAt: Long = 0, val card: String = "", val cardAt: Long = 0, /** O mesmo que [photoAt], para a foto de fundo do card. */ val sceneAt: Long = 0,
     /** Perfil na última vez em que o aparelho e a conta ficaram iguais: mostra de que lado veio cada mudança. */ val base: CloudProfile? = null)
 /** Jeitos de entrar que o servidor tem ligados. */
 @Serializable data class AuthOptions(val google: String? = null, val email: Boolean = false, val phone: Boolean = false) { val any get() = google != null || email || phone }
-@Serializable data class CloudProfile(val name: String = "", val cars: List<GarageCar> = emptyList(), val removed: Set<String> = emptySet(), val topSpeed: Double = 0.0, val best: Map<String, AccelResult> = emptyMap(), val totalKm: Double = 0.0, val level: Int = 1, val accent: Long = 0)
-@Serializable data class UserView(val id: String, val username: String? = null, val public: Boolean = false, val listed: Boolean = false, val photo: Long? = null, val card: Long? = null, val profile: CloudProfile = CloudProfile())
+@Serializable data class CloudProfile(val name: String = "", val cars: List<GarageCar> = emptyList(), val removed: Set<String> = emptySet(), val topSpeed: Double = 0.0, val best: Map<String, AccelResult> = emptyMap(), val totalKm: Double = 0.0, val level: Int = 1, val accent: Long = 0, val back: String = "")
+@Serializable data class UserView(val id: String, val username: String? = null, val public: Boolean = false, val listed: Boolean = false, val photo: Long? = null, val card: Long? = null, val scene: Long? = null, val profile: CloudProfile = CloudProfile())
 @Serializable private data class LoginReply(val token: String, val isNew: Boolean, val user: UserView)
 @Serializable private data class CodeReply(val id: String)
 @Serializable private data class NameReply(val username: String, val free: Boolean)
@@ -67,18 +67,44 @@ open class Wire(private val base: String = BuildConfig.SITE) {
  */
 class Accounts(private val ctx: Context, private val store: Store, private val scope: CoroutineScope, private val wire: Wire = Wire()) {
     private val file = File(ctx.noBackupFilesDir, "account.json")
-    private val photoFile = File(ctx.filesDir, "photo.jpg")
+    /** Imagem da pessoa que vive aqui e, com conta, também no servidor. [at] é quando a daqui foi enviada; -1 espera envio. */
+    private inner class Picture(val kind: String, val at: (Session) -> Long, val mark: (Session, Long) -> Session) {
+        val file = File(ctx.filesDir, "$kind.jpg"); val now = MutableStateFlow<Bitmap?>(null)
+        fun load() { now.value = if (file.exists()) BitmapFactory.decodeFile(file.path) else null }
+        fun save(jpeg: ByteArray) { val b = BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size) ?: return; val t = File(file.path + ".tmp"); t.writeBytes(jpeg); if (!t.renameTo(file)) { file.delete(); t.renameTo(file) }; now.value = b }
+        fun drop() { file.delete(); now.value = null }
+        suspend fun send() { val b = withContext(Dispatchers.IO) { file.readBytes() }; val r = read<FileReply>(raw("PUT", "me/$kind", b, "image/jpeg")); _session.value?.let { keep(mark(it, r.at)) } }
+        suspend fun set(jpeg: ByteArray) {
+            withContext(Dispatchers.IO) { save(jpeg) }; _session.value?.let { keep(mark(it, -1)) }
+            if (_session.value != null) runCatching { send() }.onFailure { if (it is CancellationException) throw it }
+        }
+        /** A imagem do card é apagada junto no servidor, porque mostra a foto. Outra sobe no próximo envio. */
+        suspend fun clear() { if (_session.value != null) { raw("DELETE", "me/$kind"); _session.value?.let { keep(mark(it, 0).copy(card = "")) } }; drop() }
+        suspend fun sync(away: Long) {
+            val mine = at(_session.value ?: return)
+            when {
+                mine < 0 && file.exists() -> send()
+                away > mine -> { val b = raw("GET", "me/$kind"); withContext(Dispatchers.IO) { save(b) }; _session.value?.let { keep(mark(it, away)) } }
+                away == 0L && mine == 0L && file.exists() -> send()
+                // Tirada em outro aparelho.
+                away == 0L && mine > 0 -> { drop(); _session.value?.let { keep(mark(it, 0).copy(card = "")) } }
+            }
+        }
+    }
+    private val face = Picture("photo", { it.photoAt }) { s, t -> s.copy(photoAt = t) }
+    private val back = Picture("scene", { it.sceneAt }) { s, t -> s.copy(sceneAt = t) }
     private val _session = MutableStateFlow(runCatching { GridJson.decodeFromString<Session>(file.readText()) }.getOrNull())
     val session: StateFlow<Session?> = _session.asStateFlow()
-    private val _photo = MutableStateFlow<Bitmap?>(null)
     /** Foto do piloto. Funciona sem conta. */
-    val photo: StateFlow<Bitmap?> = _photo.asStateFlow()
+    val photo: StateFlow<Bitmap?> get() = face.now
+    /** Foto de fundo do card. Também funciona sem conta. */
+    val scene: StateFlow<Bitmap?> get() = back.now
     val options = MutableStateFlow<AuthOptions?>(null)
     private val busy = Mutex()
 
     // Quem entrou antes de o aparelho anotar de quem é a conta.
     init { _session.value?.let { k -> if (store.state.value.owner.isEmpty()) store.update { it.copy(owner = k.id) } } }
-    init { scope.launch(Dispatchers.IO) { if (photoFile.exists()) _photo.value = BitmapFactory.decodeFile(photoFile.path) } }
+    init { scope.launch(Dispatchers.IO) { face.load(); back.load() } }
 
     private fun keep(s: Session?) { _session.value = s; runCatching { if (s == null) file.delete() else file.writeAtomic(GridJson.encodeToString(s)) }.onFailure { Log.e("PITDASH", "conta", it) } }
 
@@ -119,16 +145,17 @@ class Accounts(private val ctx: Context, private val store: Store, private val s
         if (s.owner.isNotEmpty()) {
             fun at(who: String, ext: String) = File(ctx.filesDir, "contas/" + who.filter { it.isLetterOrDigit() || it == '-' } + ".$ext").also { it.parentFile?.mkdirs() }
             at(s.owner, "json").writeAtomic(GridJson.encodeToString(Seat(s.profile, s.removedCars, s.driving, s.fuel, s.friends)))
-            at(s.owner, "jpg").let { old -> old.delete(); if (photoFile.exists()) photoFile.copyTo(old, true) }
+            val pics = listOf(face to "jpg", back to "scene.jpg")
+            pics.forEach { (p, ext) -> at(s.owner, ext).let { old -> old.delete(); if (p.file.exists()) p.file.copyTo(old, true) } }
             val k = runCatching { GridJson.decodeFromString<Seat>(at(id, "json").readText()) }.getOrNull() ?: Seat(DriverProfile(newId()))
             store.update { Garage.migrate(it.copy(profile = k.profile, removedCars = k.removed, driving = k.driving, fuel = k.fuel, friends = k.friends, litersSinceFill = 0.0), ::newId) }
-            photoFile.delete(); at(id, "jpg").let { if (it.exists()) it.copyTo(photoFile, true) }; _photo.value = if (photoFile.exists()) BitmapFactory.decodeFile(photoFile.path) else null
+            pics.forEach { (p, ext) -> p.file.delete(); at(id, ext).let { if (it.exists()) it.copyTo(p.file, true) }; p.load() }
         }
         store.update { it.copy(owner = id) }
     }
 
     private fun UserView.driver() = profile.driver(id)
-    private fun CloudProfile.driver(id: String = "") = DriverProfile(id, name, topSpeed = topSpeed, best = best, totalKm = totalKm, cars = cars)
+    private fun CloudProfile.driver(id: String = "") = DriverProfile(id, name, topSpeed = topSpeed, best = best, totalKm = totalKm, cars = cars, back = back)
     private fun took(u: UserView) { val s = _session.value ?: return; keep(s.copy(username = u.username, public = u.public, listed = u.listed)); if (store.state.value.profile.username != u.username.orEmpty()) store.update { it.copy(profile = it.profile.copy(username = u.username.orEmpty())) } }
 
     suspend fun isFree(username: String): Boolean = call<NameReply>("GET", "names/" + java.net.URLEncoder.encode(username, "UTF-8")).free
@@ -142,7 +169,7 @@ class Accounts(private val ctx: Context, private val store: Store, private val s
     private fun forget() { keep(null); store.update { it.copy(gate = true, profile = it.profile.copy(username = "")) } }
 
     // ---- perfil ----
-    private fun mine(s: AppState): CloudProfile = CloudProfile(s.profile.name.take(30), s.profile.cars, s.removedCars, s.profile.topSpeed, s.profile.best, s.profile.totalKm, level(s), s.accent and 0xFFFFFFFF)
+    private fun mine(s: AppState): CloudProfile = CloudProfile(s.profile.name.take(30), s.profile.cars, s.removedCars, s.profile.topSpeed, s.profile.best, s.profile.totalKm, level(s), s.accent and 0xFFFFFFFF, s.profile.back)
     fun level(s: AppState) = Level.of(s.profile.totalKm, s.profile.best.size, store.runs.value.count { it.driver == s.profile.name.ifBlank { "Eu" } }).number
 
     /** Junta o que está aqui com o que está na conta e devolve o resultado para ela. */
@@ -152,38 +179,27 @@ class Accounts(private val ctx: Context, private val store: Store, private val s
         val now = mine(store.state.value)
         if (now != me.profile) raw("PUT", "me", """{"profile":${GridJson.encodeToString(now)}}""".encodeToByteArray())
         keep(_session.value?.copy(base = now))
-        val s = _session.value ?: return@withLock; val away = me.photo ?: 0
-        when {
-            s.photoAt < 0 -> sendPhoto()
-            away > s.photoAt -> { save(raw("GET", "me/photo")); keep(_session.value?.copy(photoAt = away)) }
-            away == 0L && s.photoAt == 0L && photoFile.exists() -> sendPhoto()
-            // Tirada em outro aparelho.
-            away == 0L && s.photoAt > 0 -> { photoFile.delete(); _photo.value = null; keep(_session.value?.copy(photoAt = 0, card = "")) }
-        }
+        face.sync(me.photo ?: 0); back.sync(me.scene ?: 0)
     }
     /** Ao abrir, ao sair e depois de editar. Em silêncio: sem internet, fica para a próxima. */
     fun syncSoon() { if (_session.value != null) scope.launch { runCatching { sync(); if (_session.value?.public == true) sendCard() }.onFailure { if (it is CancellationException) throw it; Log.d("PITDASH", "conta: ${it.message}") } } }
 
     // ---- foto ----
-    suspend fun setPhoto(b: Bitmap) {
-        withContext(Dispatchers.IO) { save(CardArt.jpeg(if (b.width == 512 && b.height == 512) b else Bitmap.createScaledBitmap(b, 512, 512, true), 120_000)) }
-        _session.value?.let { keep(it.copy(photoAt = -1)) }; if (_session.value != null) runCatching { sendPhoto() }.onFailure { if (it is CancellationException) throw it }
-        syncSoon()
-    }
-    suspend fun clearPhoto() {
-        // A imagem do card é apagada junto no servidor, porque mostra a foto. Outra sobe no próximo envio.
-        if (_session.value != null) { raw("DELETE", "me/photo"); keep(_session.value?.copy(photoAt = 0, card = "")) }
-        photoFile.delete(); _photo.value = null; syncSoon()
-    }
-    private fun save(jpeg: ByteArray) { val b = BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size) ?: return; val t = File(photoFile.path + ".tmp"); t.writeBytes(jpeg); if (!t.renameTo(photoFile)) { photoFile.delete(); t.renameTo(photoFile) }; _photo.value = b }
-    private suspend fun sendPhoto() { val b = withContext(Dispatchers.IO) { photoFile.readBytes() }; val r = read<FileReply>(raw("PUT", "me/photo", b, "image/jpeg")); keep(_session.value?.copy(photoAt = r.at)) }
+    suspend fun setPhoto(b: Bitmap) { face.set(withContext(Dispatchers.Default) { CardArt.jpeg(if (b.width == 512 && b.height == 512) b else Bitmap.createScaledBitmap(b, 512, 512, true), 120_000) }); syncSoon() }
+    suspend fun clearPhoto() { face.clear(); syncSoon() }
+
+    // ---- fundo do card ----
+    fun setBack(b: CardBack) { store.update { it.copy(profile = it.profile.copy(back = b.key)) }; syncSoon() }
+    /** Escolhe a foto e já passa a usá-la como fundo. */
+    suspend fun setScene(b: Bitmap) { back.set(withContext(Dispatchers.Default) { CardArt.jpeg(b, 220_000) }); setBack(CardBack.PHOTO) }
+    suspend fun clearScene() { back.clear(); if (store.state.value.profile.back == CardBack.PHOTO.key) setBack(CardBack.LANES) else syncSoon() }
 
     // ---- card ----
     private val art by lazy { CardArt(ctx) }
-    fun drawCard(): Bitmap { val s = store.state.value; return art.draw(s.profile, s.profile.main, level(s), s.accent.toInt(), _photo.value) }
+    fun drawCard(): Bitmap { val s = store.state.value; return art.draw(s.profile, s.profile.main, level(s), s.accent.toInt(), face.now.value, back.now.value) }
     /** Só manda a imagem quando ela mudou. */
     private suspend fun sendCard() {
-        val s = store.state.value; val c = s.profile.main; val key = listOf(s.profile.name, s.profile.username, c.info, c.topSpeed.toInt(), c.best["0-100"]?.seconds, (c.km / 10).toInt(), level(s), s.accent, _session.value?.photoAt, _photo.value != null).hashCode().toString()
+        val s = store.state.value; val c = s.profile.main; val key = listOf(s.profile.name, s.profile.username, c.info, c.topSpeed.toInt(), c.best["0-100"]?.seconds, (c.km / 10).toInt(), level(s), s.accent, _session.value?.photoAt, face.now.value != null, s.profile.back, if (s.profile.back == CardBack.PHOTO.key) _session.value?.sceneAt else 0).hashCode().toString()
         if (_session.value?.card == key) return
         val b = withContext(Dispatchers.Default) { CardArt.jpeg(drawCard(), 250_000) }
         val r = read<FileReply>(raw("PUT", "me/card", b, "image/jpeg")); keep(_session.value?.copy(card = key, cardAt = r.at))

@@ -11,7 +11,7 @@ plugins {
 val keys = Properties().apply { rootProject.file("keystore.properties").takeIf { it.exists() }?.inputStream()?.use(::load) }
 fun key(name: String): String? = keys.getProperty(name) ?: System.getenv("GRID_" + name.uppercase())
 
-val versionText = "0.1.7"
+val versionText = "0.1.8"
 
 android {
     namespace = "app.grid"
@@ -59,7 +59,7 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     buildFeatures { compose = true; buildConfig = true }
-    testOptions { unitTests { isIncludeAndroidResources = true; all { it.maxHeapSize = "2g"; it.maxParallelForks = 1; it.setForkEvery(0); for (k in listOf("grid.shots", "grid.site", "grid.server")) System.getProperty(k)?.let { d -> it.systemProperty(k, d) }; it.testLogging { exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL } } } }
+    testOptions { unitTests { isIncludeAndroidResources = true; all { it.maxHeapSize = "2g"; it.maxParallelForks = 1; it.setForkEvery(0); for (k in listOf("grid.shots", "grid.video", "grid.site", "grid.server")) System.getProperty(k)?.let { d -> it.systemProperty(k, d) }; it.testLogging { exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL } } } }
     packaging { resources.excludes += "/META-INF/{AL2.0,LGPL2.1}" }
     lint { disable += setOf("MissingTranslation"); abortOnError = true }
 }

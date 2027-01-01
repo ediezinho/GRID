@@ -65,6 +65,6 @@ object Garage {
         if (joined.none { it.mine }) return s
         val moved = if (blank) joined.first { it.mine }.id else null
         return settle(s.copy(removedCars = gone, driving = if (blank) null else s.driving, fuel = if (moved == null) s.fuel else s.fuel.map { if (it.carId == here[0].id) it.copy(carId = moved) else it },
-            profile = p.copy(name = if ((fresh || base?.name == p.name) && away.name.isNotBlank()) away.name else p.name.ifBlank { away.name }, cars = joined, topSpeed = maxOf(p.topSpeed, away.topSpeed), best = faster(p.best, away.best), totalKm = maxOf(p.totalKm, away.totalKm))))
+            profile = p.copy(name = if ((fresh || base?.name == p.name) && away.name.isNotBlank()) away.name else p.name.ifBlank { away.name }, back = if (fresh || base != null && base.back == p.back) away.back else p.back, cars = joined, topSpeed = maxOf(p.topSpeed, away.topSpeed), best = faster(p.best, away.best), totalKm = maxOf(p.totalKm, away.totalKm))))
     }
 }

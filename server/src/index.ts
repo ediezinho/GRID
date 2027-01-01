@@ -1,6 +1,6 @@
 import { pagina } from "./card";
 import { abre, confere, Falha, google, opcoes, pede, quem } from "./entrar";
-import { limpa, publico, type Perfil } from "./perfil";
+import { limpa, publico, semFundo, type Perfil } from "./perfil";
 
 /**
  * Servidor do PITDASH: a API fica em /v1, o card compartilhado em /p/usuario e o resto é o site.
@@ -15,8 +15,8 @@ export interface Vars extends Env {
   /** Só nos testes: apontam os serviços de fora para um servidor local. */
   MAIL_URL?: string; SMS_URL?: string; GOOGLE_CERTS_URL?: string;
 }
-type User = { id: string; username: string | null; data: string; public: number; listed: number; updated_at: number; photo: number | null; card: number | null };
-const COLS = "SELECT u.*, (SELECT at FROM media WHERE user_id = u.id AND kind = 'photo') AS photo, (SELECT at FROM media WHERE user_id = u.id AND kind = 'card') AS card FROM users u";
+type User = { id: string; username: string | null; data: string; public: number; listed: number; updated_at: number; photo: number | null; card: number | null; scene: number | null };
+const COLS = "SELECT u.*, (SELECT at FROM media WHERE user_id = u.id AND kind = 'photo') AS photo, (SELECT at FROM media WHERE user_id = u.id AND kind = 'card') AS card, (SELECT at FROM media WHERE user_id = u.id AND kind = 'scene') AS scene FROM users u";
 const RESERVADOS = new Set("admin administrador api app ajuda pitdash suporte oficial equipe contato sobre login entrar conta root null undefined eu piloto moderador google".split(" "));
 
 const nome = (v: unknown) => {
@@ -35,14 +35,16 @@ async function bytes(req: Request, max: number) {
   const b = new Uint8Array(await req.arrayBuffer()); if (b.length > max) throw new Falha(413, "Arquivo grande demais"); return b;
 }
 const conta = async (env: Vars, id: string) => { const u = await env.DB.prepare(`${COLS} WHERE u.id = ?`).bind(id).first<User>(); if (!u) throw new Falha(401, "Entre de novo na sua conta"); return u; };
-const visao = (u: User) => ({ id: u.id, username: u.username, public: !!u.public, listed: !!u.listed, photo: u.photo, card: u.card, updatedAt: u.updated_at, profile: limpa(JSON.parse(u.data)) });
+const visao = (u: User) => ({ id: u.id, username: u.username, public: !!u.public, listed: !!u.listed, photo: u.photo, card: u.card, scene: u.scene, updatedAt: u.updated_at, profile: limpa(JSON.parse(u.data)) });
 const aberto = async (env: Vars, username: string) => {
   const u = /^[\w.]{3,20}$/.test(username) ? await env.DB.prepare(`${COLS} WHERE u.username = ? AND u.public = 1`).bind(username).first<User>() : null;
   if (!u?.username) throw new Falha(404, "Este card não existe ou foi fechado"); return { u, username: u.username, p: limpa(JSON.parse(u.data)) as Perfil };
 };
 
+/** A foto de fundo só aparece enquanto é o fundo escolhido. */
+const fundo = (u: User, p: Perfil) => !!u.scene && p.back === "photo";
 /** O que os outros veem de um card. */
-const cartao = (u: User, username: string, p: Perfil, origem: string) => ({ profile: publico(u.id, username, p), photo: u.photo ? `${origem}/v1/p/${username}/photo.jpg?v=${u.photo}` : null, updatedAt: u.updated_at });
+const cartao = (u: User, username: string, p: Perfil, origem: string) => ({ profile: { ...publico(u.id, username, p), scene: fundo(u, p) ? `${origem}/v1/p/${username}/scene.jpg?v=${u.scene}` : null }, photo: u.photo ? `${origem}/v1/p/${username}/photo.jpg?v=${u.photo}` : null, updatedAt: u.updated_at });
 
 async function api(req: Request, env: Vars, path: string[], origem: string): Promise<unknown> {
   const rota = `${req.method} ${path.join("/")}`; const now = Date.now();
@@ -56,7 +58,7 @@ async function api(req: Request, env: Vars, path: string[], origem: string): Pro
   if (path[0] === "p" && path[1] && req.method === "GET") {
     const { u, username, p } = await aberto(env, path[1]);
     if (path.length === 2) return cartao(u, username, p, origem);
-    const kind = path[2] === "card.jpg" ? "card" : path[2] === "photo.jpg" ? "photo" : null;
+    const kind = path[2] === "card.jpg" ? "card" : path[2] === "photo.jpg" ? "photo" : path[2] === "scene.jpg" && fundo(u, p) ? "scene" : null;
     const m = kind && path.length === 3 ? await env.DB.prepare("SELECT data FROM media WHERE user_id = ? AND kind = ?").bind(u.id, kind).first<{ data: string }>() : null;
     if (!m) throw new Falha(404, "Não encontrado");
     // Vale pouco tempo: quem fecha o card espera que a foto suma logo.
@@ -80,7 +82,8 @@ async function api(req: Request, env: Vars, path: string[], origem: string): Pro
     case "GET me": return visao(await conta(env, eu.id));
     case "PUT me": {
       const b = await corpo(req); const u = await conta(env, eu.id);
-      const n = b.username === undefined ? u.username : nome(b.username); const data = b.profile === undefined ? u.data : JSON.stringify(limpa(b.profile)); // Aparecer na busca abre o card; fechar o card tira da busca.
+      const n = b.username === undefined ? u.username : nome(b.username); const novo = limpa(b.profile); if (semFundo(b.profile)) novo.back = limpa(JSON.parse(u.data)).back;
+      const data = b.profile === undefined ? u.data : JSON.stringify(novo); // Aparecer na busca abre o card; fechar o card tira da busca.
       const pub = b.listed ? 1 : b.public === undefined ? u.public : b.public ? 1 : 0; const lista = pub && (b.listed === undefined ? u.listed : b.listed) ? 1 : 0;
       if (pub && !n) throw new Falha(400, "Escolha um nome de usuário antes de abrir o card");
       try { await env.DB.prepare("UPDATE users SET username = ?, data = ?, public = ?, listed = ?, updated_at = ? WHERE id = ?").bind(n, data, pub, lista, now, eu.id).run(); }
@@ -89,13 +92,13 @@ async function api(req: Request, env: Vars, path: string[], origem: string): Pro
     }
     case "DELETE me":
       await env.DB.batch(["media", "sessions", "logins"].map((t) => env.DB.prepare(`DELETE FROM ${t} WHERE user_id = ?`).bind(eu.id)).concat(env.DB.prepare("DELETE FROM users WHERE id = ?").bind(eu.id))); return { ok: true };
-    case "GET me/photo": {
-      const m = await env.DB.prepare("SELECT data FROM media WHERE user_id = ? AND kind = 'photo'").bind(eu.id).first<{ data: string }>(); if (!m) throw new Falha(404, "Sem foto");
+    case "GET me/photo": case "GET me/scene": {
+      const m = await env.DB.prepare("SELECT data FROM media WHERE user_id = ? AND kind = ?").bind(eu.id, path[1]).first<{ data: string }>(); if (!m) throw new Falha(404, "Sem foto");
       return new Response(Uint8Array.fromBase64(m.data), { headers: { "content-type": "image/jpeg", "cache-control": "no-store" } });
     }
-    // O card foi desenhado com a foto: sai junto, e o app manda outro no próximo envio.
-    case "DELETE me/photo": await env.DB.prepare("DELETE FROM media WHERE user_id = ?").bind(eu.id).run(); return { ok: true };
-    case "PUT me/photo": case "PUT me/card": {
+    // O card foi desenhado com a foto e com o fundo: sai junto, e o app manda outro no próximo envio.
+    case "DELETE me/photo": case "DELETE me/scene": await env.DB.prepare("DELETE FROM media WHERE user_id = ? AND kind IN (?, 'card')").bind(eu.id, path[1]).run(); return { ok: true };
+    case "PUT me/photo": case "PUT me/scene": case "PUT me/card": {
       const b = await bytes(req, 290_000);
       if (b.length < 200 || b[0] !== 0xff || b[1] !== 0xd8 || b[2] !== 0xff) throw new Falha(415, "A imagem precisa ser JPEG");
       await env.DB.prepare("INSERT INTO media (user_id, kind, data, at) VALUES (?, ?, ?, ?) ON CONFLICT (user_id, kind) DO UPDATE SET data = excluded.data, at = excluded.at").bind(eu.id, path[1], b.toBase64(), now).run(); return { at: now };

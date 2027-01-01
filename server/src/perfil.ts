@@ -25,16 +25,20 @@ function car(v: unknown) {
   const c = obj(v);
   return { id: key(c.id), info: info(c.info), use: one(c.use, USE), note: txt(c.note, 40), topSpeed: num(c.topSpeed, 0, 600), best: best(c.best), km: num(c.km, 0, 5e6), litersSinceFill: num(c.litersSinceFill, 0, 1000) };
 }
+/** O app de antes dos fundos não manda este campo: a escolha feita em outro aparelho continua. */
+export const semFundo = (v: unknown) => obj(v).back === undefined;
 export type Perfil = ReturnType<typeof limpa>;
 export function limpa(v: unknown) {
   const p = obj(v);
   return {
     name: txt(p.name, 30), cars: (Array.isArray(p.cars) ? p.cars : []).slice(0, 40).map(car).filter((c) => c.id), removed: (Array.isArray(p.removed) ? p.removed : []).slice(0, 200).map(key).filter(Boolean),
     topSpeed: num(p.topSpeed, 0, 600), best: best(p.best), totalKm: num(p.totalKm, 0, 5e6), level: int(p.level, 1, 9999), accent: int(p.accent, 0, 0xffffffff),
+    // O app conhece os nomes dos fundos; aqui basta ser uma palavra curta.
+    back: key(p.back),
   };
 }
 /** O que qualquer pessoa com o link vê: só os carros próprios, sem anotações nem dados de abastecimento. */
 export function publico(id: string, username: string, p: Perfil) {
   const cars = p.cars.filter((c) => c.use === "OWN").map(({ note: _, litersSinceFill: __, ...c }) => c);
-  return { id, username, name: p.name || username, car: cars[0]?.info ?? info({}), cars, topSpeed: p.topSpeed, best: p.best, totalKm: p.totalKm, level: p.level, accent: p.accent };
+  return { id, username, name: p.name || username, car: cars[0]?.info ?? info({}), cars, topSpeed: p.topSpeed, best: p.best, totalKm: p.totalKm, level: p.level, accent: p.accent, back: p.back };
 }

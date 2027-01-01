@@ -42,35 +42,39 @@ internal fun DriverProfile.rank() = if (level > 0) level.coerceAtMost(9999) else
 
 /** Foto, nome, carro e nível de um piloto, na cor dele. */
 @Composable
-private fun Head(p: DriverProfile, photo: String?, own: Bitmap?, end: (@Composable () -> Unit)?) = Row(verticalAlignment = Alignment.CenterVertically) {
+private fun Head(p: DriverProfile, photo: String?, own: Bitmap?, ink: CardInk, end: (@Composable () -> Unit)?) = Row(verticalAlignment = Alignment.CenterVertically) {
     val a = LocalGraph.current.account; val got by produceState<Bitmap?>(null, photo) { value = photo?.let { a.face(it) } }; val hue = p.hue(); val f = own ?: got
     Box(Modifier.size(74.dp, 66.dp).clip(Slant).background(hue), Alignment.Center) {
         if (f != null) Image(remember(f) { f.asImageBitmap() }, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-        else Text(initials(p.name), color = if (hue.luminance() > 0.35f) Color(0xFF07090A) else Color.White, fontFamily = Display, fontWeight = FontWeight.Black, fontSize = 27.sp, maxLines = 1)
+        else Text(initials(p.name), color = if (hue.luminance() > 0.35f) Color(0xFF07090A) else Color.White, fontFamily = Display, fontWeight = FontWeight.Black, fontSize = 27.sp, maxLines = 1, style = flat())
     }
     Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
         Text(p.name.ifBlank { "Piloto" }, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 19.sp, lineHeight = 23.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        if (p.username.isNotEmpty()) Text("@${p.username}", color = hue.onPlate(), fontWeight = FontWeight.SemiBold, fontSize = 14.sp, lineHeight = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(p.main.info.title, color = Pale, fontSize = 14.sp, lineHeight = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (p.username.isNotEmpty()) Text("@${p.username}", color = ink.hi, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, lineHeight = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(p.main.info.title, color = if (ink.over) ink.soft else Pale, fontSize = 14.sp, lineHeight = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
-    CardLevel(p.rank(), hue); end?.invoke()
+    CardLevel(p.rank(), ink); end?.invoke()
 }
+
+/** Foto de fundo: a daqui, no meu card, ou a da conta da outra pessoa. */
+@Composable
+private fun DriverProfile.sceneNow(own: Bitmap?): Bitmap? { val a = LocalGraph.current.account; val u = scene.takeIf { back == CardBack.PHOTO.key }; val got by produceState<Bitmap?>(null, u) { value = u?.let { a.face(it) } }; return own ?: got }
 
 /** Card em faixa, para listas. */
 @Composable
-fun CallingCard(p: DriverProfile, photo: String?, modifier: Modifier = Modifier, own: Bitmap? = null, onClick: (() -> Unit)? = null, end: (@Composable () -> Unit)? = null) =
-    Box(modifier.fillMaxWidth().plate(p.hue(), 16.dp).then(if (onClick != null) Modifier.clickable(onClickLabel = "Ver o card", onClick = onClick) else Modifier).padding(start = 12.dp, top = 11.dp, bottom = 11.dp, end = if (end == null) 16.dp else 2.dp)) { Head(p, photo, own, end) }
+fun CallingCard(p: DriverProfile, photo: String?, modifier: Modifier = Modifier, own: Bitmap? = null, scene: Bitmap? = null, onClick: (() -> Unit)? = null, end: (@Composable () -> Unit)? = null) =
+    CardPlate(CardBack.of(p.back), p.hue(), p.sceneNow(scene), modifier.fillMaxWidth(), 16.dp, live = false) { ink -> Box(Modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClickLabel = "Ver o card", onClick = onClick) else Modifier).padding(start = 12.dp, top = 11.dp, bottom = 11.dp, end = if (end == null) 16.dp else 2.dp)) { Head(p, photo, own, ink, end) } }
 
 /** O mesmo card com as marcas, de quando se abre o de alguém. */
 @Composable
 fun CallingCardBig(p: DriverProfile, photo: String?, own: Bitmap? = null) =
-    Column(Modifier.fillMaxWidth().plate(p.hue()).padding(18.dp), Arrangement.spacedBy(16.dp)) { Head(p, photo, own, null); CardStats(p.main) }
+    CardPlate(CardBack.of(p.back), p.hue(), p.sceneNow(null), Modifier.fillMaxWidth()) { ink -> Column(Modifier.fillMaxWidth().padding(18.dp), Arrangement.spacedBy(16.dp)) { Head(p, photo, own, ink, null); CardStats(p.main, ink.soft) } }
 
 // ---------------------------------------------------------------- Procurar pilotos
 
 @Composable
 fun SearchScreen(onBack: () -> Unit, onJoin: () -> Unit) = Frame("Procurar pilotos", onBack) {
-    val g = LocalGraph.current; val c = LocalColors.current; val scope = rememberCoroutineScope(); val s by g.store.state.collectAsState(); val session by g.account.session.collectAsState(); val photo by g.account.photo.collectAsState(); val keys = LocalSoftwareKeyboardController.current
+    val g = LocalGraph.current; val c = LocalColors.current; val scope = rememberCoroutineScope(); val s by g.store.state.collectAsState(); val session by g.account.session.collectAsState(); val photo by g.account.photo.collectAsState(); val scene by g.account.scene.collectAsState(); val keys = LocalSoftwareKeyboardController.current
     val me = session
     if (me == null) { Empty(Ico.USERS, "Entre para procurar", "Com a sua conta você acha outros pilotos pelo @, vê o card deles e adiciona aos amigos") { Action("Entrar ou criar conta", onJoin) }; return@Frame }
     var q by rememberSaveable { mutableStateOf("") }; var found by remember { mutableStateOf<List<PublicCard>?>(null) }; var msg by remember { mutableStateOf<String?>(null) }; var turn by remember { mutableIntStateOf(0) }; var open by remember { mutableStateOf<PublicCard?>(null) }; var busy by remember { mutableStateOf(false) }
@@ -84,7 +88,7 @@ fun SearchScreen(onBack: () -> Unit, onJoin: () -> Unit) = Frame("Procurar pilot
         val l = found
         when {
             q.length < 2 -> {
-                Heading("Seu card"); CallingCard(s.profile.copy(level = g.account.level(s), accent = s.accent), null, own = photo)
+                Heading("Seu card"); CallingCard(s.profile.copy(level = g.account.level(s), accent = s.accent), null, own = photo, scene = scene)
                 if (me.listed) Dim("Você aparece na busca. Para sair dela, desligue em Editar perfil.", size = 14)
                 else Panel {
                     Text("Você não aparece na busca", fontWeight = FontWeight.Bold, fontSize = 16.sp); Dim(if (me.username == null) "Escolha um nome de usuário em Editar perfil para os amigos acharem você." else "Quem procurar por @${me.username} não vai te achar. Ao ligar, qualquer pessoa com conta no PITDASH pode ver seu nome, foto, nível, carros próprios e marcas.", Modifier.padding(vertical = 6.dp), size = 14)

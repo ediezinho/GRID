@@ -31,6 +31,8 @@ data class DriverProfile(
     val username: String = "", val cars: List<GarageCar> = emptyList(),
     /** Nível e cor de outra pessoa, vindos da conta dela. Zero quando não se sabe. */
     val level: Int = 0, val accent: Long = 0,
+    /** Fundo do card, ver [CardBack], e o endereço da foto de fundo de outra pessoa. */
+    val back: String = "", val scene: String? = null,
 )
 
 @Serializable enum class ThemeMode(val label: String) { DARK("Escuro"), LIGHT("Claro"), HEADLIGHT("Farol"), SUN("Pôr do sol") }

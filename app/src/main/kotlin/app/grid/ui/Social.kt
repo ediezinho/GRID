@@ -1,5 +1,6 @@
 package app.grid.ui
 
+import androidx.compose.animation.core.withInfiniteAnimationFrameNanos
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.horizontalScroll
@@ -15,6 +16,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -26,12 +28,20 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.grid.core.model.*
+import app.grid.share.CardScene
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 // ---------------------------------------------------------------- Cartão do piloto
 
@@ -51,20 +61,57 @@ internal fun Modifier.plate(hue: Color, radius: Dp = 20.dp) = clip(RoundedCorner
     }
     .border(1.5.dp, Brush.linearGradient(listOf(hue, hue.copy(alpha = 0.15f))), RoundedCornerShape(radius))
 
+/** Cores de quem escreve por cima do card: sobre imagem, o texto é mais claro e ganha sombra. */
+internal class CardInk(val hi: Color, val soft: Color, val line: Color, val over: Boolean) { /** Fundo dos botões pequenos dentro do card. */ val chip = if (over) Color.Black.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.12f) }
+/** Sem a sombra do card: para texto que já tem fundo liso próprio. */
+@Composable
+internal fun flat() = LocalTextStyle.current.copy(shadow = null)
+
+/**
+ * Card com o fundo que a pessoa escolheu. Enquanto a imagem abre, ou se ela não existe, aparece o padrão.
+ * [live] anima: fica para os cards grandes; nas listas o fundo fica parado, para a rolagem continuar lisa.
+ */
+@Composable
+internal fun CardPlate(back: CardBack, hue: Color, scene: android.graphics.Bitmap?, modifier: Modifier = Modifier, radius: Dp = 20.dp, live: Boolean = true, content: @Composable (CardInk) -> Unit) {
+    val drop = rememberBackdrop(back, hue, scene, false); val shape = RoundedCornerShape(radius)
+    if (drop == null) Box(modifier.plate(hue, radius)) { content(CardInk(hue.onPlate(), Soft, Color.White.copy(alpha = 0.14f), false)) }
+    else { val ink = CardScene.look(back).ink?.let { Color(it) } ?: hue.onPlate()
+        Box(modifier.clip(shape).backdrop(drop, live && back.group == CardBack.Group.LIVE).border(1.5.dp, ink.copy(alpha = 0.75f), shape)) {
+            val t = LocalTextStyle.current; CompositionLocalProvider(LocalTextStyle provides t.copy(shadow = Shadow(Color.Black.copy(alpha = 0.8f), Offset(0f, 2f), 9f))) { content(CardInk(ink, Color(0xFFE6E9EC), Color.White.copy(alpha = 0.26f), true)) }
+        }
+    }
+}
+
+@Composable
+internal fun rememberBackdrop(back: CardBack, hue: Color, scene: android.graphics.Bitmap?, small: Boolean): CardScene? {
+    val r = LocalContext.current.resources; val tint = if (back.tinted) hue.toArgb() else 0
+    // A troca de fundo não pisca: o anterior fica até o novo abrir.
+    val d by produceState<CardScene?>(null, back, tint, scene, small) { value = withContext(Dispatchers.Default) { CardScene.load(r, back, tint, scene, small) } }
+    return d?.takeIf { back != CardBack.LANES && (back != CardBack.PHOTO || scene != null) }
+}
+
+/** O tempo só é lido na hora de desenhar: animar não recompõe nada. Com as animações do sistema desligadas, fica parado. */
+@Composable
+internal fun Modifier.backdrop(d: CardScene, live: Boolean, veiled: Boolean = true): Modifier {
+    val ctx = LocalContext.current; val t = remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(live) { if (live && android.provider.Settings.Global.getFloat(ctx.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0f) { var last = 0L; while (true) withInfiniteAnimationFrameNanos { now -> if (last != 0L) t.floatValue += ((now - last) / 1e9f).coerceAtMost(0.05f); last = now } } }
+    return drawBehind { drawIntoCanvas { d.draw(it.nativeCanvas, size.width, size.height, t.floatValue, veiled) } }
+}
+
 /** A cor da pessoa, clara o bastante para escrever por cima do card. */
 internal fun Color.onPlate() = if (luminanceOk()) this else mix(this, Color.White, 0.35f)
 
 @Composable
-internal fun CardLevel(level: Int, hue: Color, modifier: Modifier = Modifier) = Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-    Text("NÍVEL", color = Soft, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-    Text("$level", color = hue.onPlate(), fontFamily = Display, fontWeight = FontWeight.Black, fontSize = if (level > 999) 24.sp else 34.sp, lineHeight = 36.sp, maxLines = 1)
+internal fun CardLevel(level: Int, ink: CardInk, modifier: Modifier = Modifier) = Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+    Text("NÍVEL", color = ink.soft, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+    Text("$level", color = ink.hi, fontFamily = Display, fontWeight = FontWeight.Black, fontSize = if (level > 999) 24.sp else 34.sp, lineHeight = 36.sp, maxLines = 1)
 }
 
 @Composable
-internal fun CardStats(car: GarageCar) = Row {
+internal fun CardStats(car: GarageCar, soft: Color) = Row {
     @Composable fun stat(t: String, v: String, u: String) = Column(Modifier.weight(1f)) {
-        Text(t, color = Soft, fontSize = 12.sp, maxLines = 1)
-        Row { Text(v, Modifier.alignByBaseline(), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 22.sp, maxLines = 1); Text(" $u", Modifier.alignByBaseline(), color = Soft, fontSize = 12.sp, maxLines = 1) }
+        Text(t, color = soft, fontSize = 12.sp, maxLines = 1)
+        Row { Text(v, Modifier.alignByBaseline(), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 22.sp, maxLines = 1); Text(" $u", Modifier.alignByBaseline(), color = soft, fontSize = 12.sp, maxLines = 1) }
     }
     stat("0 a 100", car.best["0-100"]?.let { num(it.seconds, 1) } ?: "--", "s"); stat("Máxima", if (car.topSpeed > 0) num(car.topSpeed, 0) else "--", "km/h"); stat("Rodados", num(car.km, 0), "km")
 }
@@ -76,35 +123,34 @@ fun PlayerCard(modifier: Modifier = Modifier, carId: String? = null, onCar: ((St
     val s by g.store.state.collectAsState(); val runs by g.store.runs.collectAsState(); val p = s.profile
     val mine = p.name.ifBlank { "Eu" }
     val level = remember(p.totalKm, p.best, runs, mine) { Level.of(p.totalKm, p.best.size, runs.count { it.driver == mine }) }
-    val cars = p.garage; val car = cars.firstOrNull { it.id == carId } ?: s.car; val photo by g.account.photo.collectAsState()
-    val hi = c.accent.onPlate()
-    Column(modifier.fillMaxWidth().plate(c.accent)
+    val cars = p.garage; val car = cars.firstOrNull { it.id == carId } ?: s.car; val photo by g.account.photo.collectAsState(); val scene by g.account.scene.collectAsState()
+    CardPlate(CardBack.of(p.back), c.accent, scene, modifier.fillMaxWidth()) { ink -> val hi = ink.hi; Column(Modifier.fillMaxWidth()
         .then(if (onClick != null) Modifier.clickable(onClickLabel = "Abrir piloto e amigos", onClick = onClick) else Modifier).padding(18.dp), Arrangement.spacedBy(14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(74.dp, 66.dp).clip(Slant).background(c.accent), Alignment.Center) {
                 val face = photo
-                if (face != null) Image(remember(face) { face.asImageBitmap() }, "Sua foto", Modifier.fillMaxSize(), contentScale = ContentScale.Crop) else Text(initials(p.name), color = c.onAccent, fontFamily = Display, fontWeight = FontWeight.Black, fontSize = 27.sp, maxLines = 1)
+                if (face != null) Image(remember(face) { face.asImageBitmap() }, "Sua foto", Modifier.fillMaxSize(), contentScale = ContentScale.Crop) else Text(initials(p.name), color = c.onAccent, fontFamily = Display, fontWeight = FontWeight.Black, fontSize = 27.sp, maxLines = 1, style = flat())
             }
             Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
                 Text(p.name.ifBlank { "Seu nome" }, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 23.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (p.username.isNotEmpty()) Text("@${p.username}", color = hi, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text("${if (cars.size > 1) Garage.tag(cars, car) + " · " else ""}${car.info.title}", color = Soft, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text("${car.info.powerCv} cv", color = Soft, fontSize = 14.sp, maxLines = 1)
+                Text("${if (cars.size > 1) Garage.tag(cars, car) + " · " else ""}${car.info.title}", color = ink.soft, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("${car.info.powerCv} cv", color = ink.soft, fontSize = 14.sp, maxLines = 1)
             }
-            CardLevel(level.number, c.accent)
+            CardLevel(level.number, ink)
         }
         Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            Box(Modifier.fillMaxWidth().height(9.dp).clip(Slant).background(Color.White.copy(alpha = 0.14f))) { Box(Modifier.fillMaxHeight().fillMaxWidth(level.progress.coerceIn(0.02f, 1f)).clip(Slant).background(hi)) }
-            Text("${num(level.points.toDouble(), 0)} pontos, faltam ${num((level.next - level.points).toDouble(), 0)} para o nível ${level.number + 1}", color = Soft, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Box(Modifier.fillMaxWidth().height(9.dp).clip(Slant).background(ink.line)) { Box(Modifier.fillMaxHeight().fillMaxWidth(level.progress.coerceIn(0.02f, 1f)).clip(Slant).background(hi)) }
+            Text("${num(level.points.toDouble(), 0)} pontos, faltam ${num((level.next - level.points).toDouble(), 0)} para o nível ${level.number + 1}", color = ink.soft, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        CardStats(car)
+        CardStats(car, ink.soft)
         // P1 é o principal. Tocar mostra as marcas de cada carro.
         if (onCar != null && cars.size > 1) Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) { cars.forEach { k ->
             val on = k.id == car.id
-            Text(if (k.mine) "${Garage.seat(cars, k.id)} ${k.info.model}" else "${k.info.model} · ${k.use.tag}", Modifier.clip(RoundedCornerShape(9.dp)).background(if (on) c.accent else Color.White.copy(alpha = 0.12f)).clickable(onClickLabel = "Ver este carro") { onCar(k.id) }.padding(horizontal = 13.dp, vertical = 10.dp),
-                color = if (on) c.onAccent else Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            Text(if (k.mine) "${Garage.seat(cars, k.id)} ${k.info.model}" else "${k.info.model} · ${k.use.tag}", Modifier.clip(RoundedCornerShape(9.dp)).background(if (on) c.accent else ink.chip).clickable(onClickLabel = "Ver este carro") { onCar(k.id) }.padding(horizontal = 13.dp, vertical = 10.dp),
+                color = if (on) c.onAccent else Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, style = flat())
         } }
-        if (s.driving != null) Row(Modifier.clip(RoundedCornerShape(9.dp)).background(Color.White.copy(alpha = 0.12f)).padding(horizontal = 12.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (s.driving != null) Row(Modifier.clip(RoundedCornerShape(9.dp)).background(ink.chip).padding(horizontal = 12.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Ico.CAR, 18.dp, hi); Text("Dirigindo agora: ${s.car.info.title}", Modifier.padding(start = 9.dp), color = Color.White, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         if (onClick != null) Row(verticalAlignment = Alignment.CenterVertically) {
@@ -113,7 +159,7 @@ fun PlayerCard(modifier: Modifier = Modifier, carId: String? = null, onCar: ((St
             Text(if (n == 0) "Chame um amigo para comparar tempos" else if (n == 1) "1 amigo" else "$n amigos", Modifier.weight(1f).padding(start = if (n == 0) 0.dp else (10 - 8 * (n.coerceAtMost(5) - 1)).coerceAtLeast(0).dp), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
             Icon(Ico.NEXT, 22.dp, Color.White)
         }
-    }
+    } }
 }
 
 private fun Color.luminanceOk() = (0.299f * red + 0.587f * green + 0.114f * blue) > 0.4f
@@ -124,7 +170,7 @@ private val People = listOf(0xFF2E9BFF, 0xFFFF7A00, 0xFF7C5CFF, 0xFF17B45B, 0xFF
 fun Avatar(name: String, modifier: Modifier = Modifier, photo: String? = null) = Box(modifier.size(34.dp).clip(CircleShape).background(Night).padding(2.dp).clip(CircleShape).background(Color(People[(name.hashCode() and 0x7fffffff) % People.size].toInt())), Alignment.Center) {
     val a = LocalGraph.current.account; val face by produceState<android.graphics.Bitmap?>(null, photo) { value = photo?.let { a.face(it) } }
     val f = face
-    if (f != null) Image(remember(f) { f.asImageBitmap() }, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) else Text(initials(name), color = Color.White, fontSize = 12.sp, lineHeight = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+    if (f != null) Image(remember(f) { f.asImageBitmap() }, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) else Text(initials(name), color = Color.White, fontSize = 12.sp, lineHeight = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, style = flat())
 }
 
 // ---------------------------------------------------------------- Alertas
