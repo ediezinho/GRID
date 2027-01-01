@@ -12,6 +12,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat.Type
 import androidx.core.view.WindowInsetsControllerCompat
+import app.grid.R
 import java.util.Collections
 import java.util.WeakHashMap
 
@@ -24,7 +25,8 @@ class Bars(w: Window, private val windowed: () -> Boolean = { false }) {
     private val root = w.decorView
     private val ctl = WindowCompat.getInsetsController(w, root)
 
-    init { all += this }
+    // A lista guarda só referência fraca: quem mantém este objeto vivo é a própria janela.
+    init { root.setTag(R.id.bars, this); all += this }
 
     fun apply() = ctl.run {
         systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
