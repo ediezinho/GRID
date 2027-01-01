@@ -6,12 +6,13 @@ import { EMAIL, GITHUB } from "../config";
   <div class="wrap">
     <Logo class="grande" altura={100} />
     <div class="cols">
-      <p>Painel de telemetria com conexão com OBD2 para Android, multimídia e, em breve, Android Auto, iOS e CarPlay.</p>
+      <p>Painel de telemetria com conexão via OBD2 para Android, multimídia e, em breve, Android Auto, iOS e CarPlay.</p>
       <nav aria-label="Rodapé">
         <a href="/#recursos">Recursos</a><a href="/artigos">Artigos</a><a href="/#baixar">Baixar</a><a href="/#apoie">Apoie</a>
         <a href="/sobre">Sobre</a><a href="/privacidade">Privacidade</a><a href="/termos">Termos de uso</a><a href="/entidades">Mapa de entidades</a><a href="/entidades.json">Entidades em JSON</a><a href={`mailto:${EMAIL}`}>Contato</a><a href={GITHUB} rel="noopener">GitHub</a><a href={`${GITHUB}/issues`} rel="noopener">Avisar um problema</a>
       </nav>
     </div>
+    <p class="transito"><strong>Respeite as leis de trânsito.</strong> Configure o app com o carro parado e dirija com atenção. Quem dirige é o único responsável pelo que faz ao volante e pelo uso do app. O PITDASH não se responsabiliza por multas, acidentes, danos ou qualquer prejuízo. Leia os <a href="/termos">Termos de uso</a>.</p>
     <p class="fino">Mapas © colaboradores do <a href="https://www.openstreetmap.org/copyright" rel="noopener">OpenStreetMap</a>, servidos pelo <a href="https://openfreemap.org" rel="noopener">OpenFreeMap</a>. Android, Android Auto e Google Play são marcas da Google LLC. App Store, iPhone e CarPlay são marcas da Apple Inc. O PITDASH é independente e não tem vínculo com essas empresas nem com montadoras.</p>
   </div>
 </footer>
@@ -22,5 +23,6 @@ import { EMAIL, GITHUB } from "../config";
   .cols p { max-width: 40ch; }
   nav { display: flex; flex-wrap: wrap; gap: 4px 26px; max-width: 520px; }
   nav a { padding: 8px 0; text-decoration: none; color: var(--dim); } nav a:hover { color: #fff; }
+  .transito { max-width: 90ch; margin-bottom: 20px; } .transito strong { color: #fff; }
   .fino { font-size: .85rem; color: #8d959c; max-width: 90ch; }
 </style>
