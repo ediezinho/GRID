@@ -111,21 +111,24 @@ class ChartTest {
         check(named >= 30) { "nomes em só $named de 42" }
     }
 
+    private fun later() = org.robolectric.shadows.ShadowLooper.idleMainLooper(3, java.util.concurrent.TimeUnit.SECONDS)
+    /** O estado da barra vale para o app todo: tira o que outro teste deixou. */
+    private fun calm() { rule.runOnIdle { Bars.field(true); Bars.field(false) }; later(); check(!Bars.typing) }
+
     /** A barra de status volta com o campo em foco e sai depois que ninguém mais digita, mesmo fechando a janela com o campo aberto. */
     @Test fun barraEnquantoDigita() {
         val two = androidx.compose.runtime.mutableStateOf(true)
         rule.setContent { GridTheme(g, 0xFFE10600, true) { androidx.compose.foundation.layout.Column { Field("A", "", {}); if (two.value) Field("B", "", {}) } } }
         fun typing() = rule.runOnIdle { Bars.typing }
-        fun later() = org.robolectric.shadows.ShadowLooper.idleMainLooper(3, java.util.concurrent.TimeUnit.SECONDS)
-        rule.runOnIdle { Bars.field(true); Bars.field(false) }; later() // o estado vale para o app todo: tira o que outro teste deixou
-        check(!typing()); rule.onNodeWithText("A").performClick(); check(typing()); rule.onNodeWithText("B").performClick(); check(typing())
+        calm()
+        rule.onNodeWithText("A").performClick(); check(typing()); rule.onNodeWithText("B").performClick(); check(typing())
         later(); check(typing()) { "trocar de campo não pode esconder a barra" }
         two.value = false; rule.waitForIdle(); later(); check(!typing()) { "sem campo a tela cheia volta" }
     }
 
     /** O campo dentro de uma janela traz a barra nela, mesmo depois de uma limpeza de memória. */
     @Test fun barraNaJanela() {
-        val asked = ArrayList<Boolean>()
+        calm(); val asked = ArrayList<Boolean>()
         rule.setContent { GridTheme(g, 0xFFE10600, true) { Sheet("Teste", {}) { Field("A", "", {}) } } }; rule.waitForIdle()
         val root = org.robolectric.shadows.ShadowDialog.getLatestDialog().window!!.decorView
         repeat(3) { System.gc(); System.runFinalization(); Thread.sleep(50) }
