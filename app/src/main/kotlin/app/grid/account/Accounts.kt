@@ -6,6 +6,7 @@ import android.graphics.BitmapFactory
 import android.os.Build
 import android.util.Log
 import app.grid.BuildConfig
+import app.grid.alert.Alerts
 import app.grid.core.model.*
 import app.grid.core.telemetry.AccelResult
 import app.grid.data.GridJson
@@ -42,6 +43,8 @@ import java.net.URL
 @Serializable private data class FileReply(val at: Long)
 @Serializable data class PublicCard(val profile: DriverProfile, val photo: String? = null)
 
+@Serializable private data class OwnerOf(val car: String, val person: TagPerson)
+@Serializable private data class Tags(val owners: List<OwnerOf> = emptyList(), val borrowed: List<Borrowed> = emptyList())
 @Serializable private data class People(val people: List<PublicCard> = emptyList())
 
 /** Mensagem pronta para mostrar à pessoa. */
@@ -65,7 +68,7 @@ open class Wire(private val base: String = BuildConfig.SITE) {
  * Conta do piloto: entrar, foto, perfil na nuvem e o link do card. O app não depende de nada daqui para funcionar no carro,
  * então toda falha vira mensagem e o que é local continua valendo.
  */
-class Accounts(private val ctx: Context, private val store: Store, private val scope: CoroutineScope, private val wire: Wire = Wire()) {
+class Accounts(private val ctx: Context, private val store: Store, private val scope: CoroutineScope, private val wire: Wire = Wire(), private val alerts: Alerts? = null) {
     private val file = File(ctx.noBackupFilesDir, "account.json")
     /** Imagem da pessoa que vive aqui e, com conta, também no servidor. [at] é quando a daqui foi enviada; -1 espera envio. */
     private inner class Picture(val kind: String, val at: (Session) -> Long, val mark: (Session, Long) -> Session) {
@@ -148,7 +151,7 @@ class Accounts(private val ctx: Context, private val store: Store, private val s
             val pics = listOf(face to "jpg", back to "scene.jpg")
             pics.forEach { (p, ext) -> at(s.owner, ext).let { old -> old.delete(); if (p.file.exists()) p.file.copyTo(old, true) } }
             val k = runCatching { GridJson.decodeFromString<Seat>(at(id, "json").readText()) }.getOrNull() ?: Seat(DriverProfile(newId()))
-            store.update { Garage.migrate(it.copy(profile = k.profile, removedCars = k.removed, driving = k.driving, fuel = k.fuel, friends = k.friends, litersSinceFill = 0.0), ::newId) }
+            store.update { Garage.migrate(it.copy(profile = k.profile, removedCars = k.removed, driving = k.driving, fuel = k.fuel, friends = k.friends, litersSinceFill = 0.0, owners = emptyMap(), tagQueue = emptyMap(), borrowed = emptyList()), ::newId) }
             pics.forEach { (p, ext) -> p.file.delete(); at(id, ext).let { if (it.exists()) it.copyTo(p.file, true) }; p.load() }
         }
         store.update { it.copy(owner = id) }
@@ -166,7 +169,7 @@ class Accounts(private val ctx: Context, private val store: Store, private val s
     /** Sai na hora, mesmo sem internet. O servidor fica sabendo em seguida. */
     fun leave() { val t = _session.value?.token; forget(); if (t != null) scope.launch(Dispatchers.IO) { runCatching { wire.send("POST", "/v1/auth/logout", t, null, "application/json") } } }
     suspend fun erase() { raw("DELETE", "me"); forget(); store.update { it.copy(owner = "") } }
-    private fun forget() { keep(null); store.update { it.copy(gate = true, profile = it.profile.copy(username = "")) } }
+    private fun forget() { keep(null); store.update { it.copy(gate = true, borrowed = emptyList(), profile = it.profile.copy(username = "")) } }
 
     // ---- perfil ----
     private fun mine(s: AppState): CloudProfile = CloudProfile(s.profile.name.take(30), s.profile.cars, s.removedCars, s.profile.topSpeed, s.profile.best, s.profile.totalKm, level(s), s.accent and 0xFFFFFFFF, s.profile.back)
@@ -178,7 +181,7 @@ class Accounts(private val ctx: Context, private val store: Store, private val s
         store.update { Garage.merge(it, me.driver(), me.profile.removed, fresh = false, base = _session.value?.base?.driver()) }
         val now = mine(store.state.value)
         if (now != me.profile) raw("PUT", "me", """{"profile":${GridJson.encodeToString(now)}}""".encodeToByteArray())
-        keep(_session.value?.copy(base = now))
+        keep(_session.value?.copy(base = now)); syncTags()
         face.sync(me.photo ?: 0); back.sync(me.scene ?: 0)
     }
     /** Ao abrir, ao sair e depois de editar. Em silêncio: sem internet, fica para a próxima. */
@@ -209,6 +212,31 @@ class Accounts(private val ctx: Context, private val store: Store, private val s
         sync(); sendCard(); if (_session.value?.public != true) setPublic(true)
         val s = _session.value ?: throw AccountError("Entre na sua conta", 401)
         return "${BuildConfig.SITE}/p/${s.username ?: throw AccountError("Escolha um nome de usuário primeiro")}?c=${(s.cardAt / 1000 % 1_679_616).toString(36)}"
+    }
+
+    // ---- dono marcado no carro de um amigo ----
+    /** Marca ou, com null, desmarca. Vale na tela na hora; sem internet, vai no próximo envio. */
+    fun tag(car: String, who: TagPerson?) { store.update { it.copy(owners = if (who == null) it.owners - car else it.owners + (car to who), tagQueue = it.tagQueue + (car to who?.username.orEmpty())) }; syncSoon() }
+    /** Tira a marcação que outra pessoa fez em mim. */
+    suspend fun untag(b: Borrowed) { sawTags(read<Tags>(raw("DELETE", "me/tags/${b.by.id}/${b.car.id}"))) }
+    private suspend fun syncTags() {
+        for ((car, user) in store.state.value.tagQueue) {
+            val gone = store.state.value.profile.cars.none { it.id == car && it.use == CarUse.FRIEND }
+            try { if (!gone) { if (user.isEmpty()) raw("DELETE", "me/tags/$car") else raw("PUT", "me/tags/$car", GridJson.encodeToString(mapOf("username" to user)).encodeToByteArray()) } }
+            catch (e: AccountError) {
+                // Sem internet ou servidor fora: tenta na próxima. Recusa de verdade: avisa e desiste.
+                if (e.status !in 400..499 || e.status == 401 || e.status == 429) return
+                if (user.isNotEmpty()) alerts?.post(AlertKind.FRIEND, "@$user não foi marcado", e.message.orEmpty(), "tag:$car")
+            }
+            store.update { s -> if (s.tagQueue[car] == user) s.copy(tagQueue = s.tagQueue - car) else s }
+        }
+        sawTags(try { call<Tags>("GET", "me/tags") } catch (e: AccountError) { if (e.status == 404) return else throw e })
+    }
+    private fun sawTags(t: Tags) {
+        val had = store.state.value.borrowed.mapTo(HashSet()) { it.key }; val week = System.currentTimeMillis() - 7 * 86_400_000L
+        store.update { s -> s.copy(borrowed = t.borrowed, owners = t.owners.associate { it.car to it.person }.filterKeys { it !in s.tagQueue } + s.owners.filterKeys { s.tagQueue[it]?.isNotEmpty() == true }) }
+        // Num aparelho novo, o que é antigo só entra na lista.
+        t.borrowed.filter { it.key !in had && it.at > week }.forEach { alerts?.post(AlertKind.FRIEND, "${it.by.name.take(40)} marcou você", "Dirigiu o seu ${it.car.info.title.take(60)}. Veja os tempos em Piloto e amigos.", "tag:${it.key}") }
     }
 
     // ---- amigos ----

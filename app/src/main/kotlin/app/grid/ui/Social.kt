@@ -76,7 +76,7 @@ internal fun CardPlate(back: CardBack, hue: Color, scene: android.graphics.Bitma
     val drop = rememberBackdrop(back, hue, scene, false); val shape = RoundedCornerShape(radius)
     if (drop == null) Box(modifier.plate(hue, radius)) { content(CardInk(hue.onPlate(), Soft, Color.White.copy(alpha = 0.14f), false)) }
     else { val ink = CardScene.look(back).ink?.let { Color(it) } ?: hue.onPlate()
-        Box(modifier.clip(shape).backdrop(drop, live && back.group == CardBack.Group.LIVE).border(1.5.dp, ink.copy(alpha = 0.75f), shape)) {
+        Scenery(drop, live && back.group == CardBack.Group.LIVE, true, modifier.clip(shape).border(1.5.dp, ink.copy(alpha = 0.75f), shape)) {
             val t = LocalTextStyle.current; CompositionLocalProvider(LocalTextStyle provides t.copy(shadow = Shadow(Color.Black.copy(alpha = 0.8f), Offset(0f, 2f), 9f))) { content(CardInk(ink, Color(0xFFE6E9EC), Color.White.copy(alpha = 0.26f), true)) }
         }
     }
@@ -90,11 +90,25 @@ internal fun rememberBackdrop(back: CardBack, hue: Color, scene: android.graphic
     return d?.takeIf { back != CardBack.LANES && (back != CardBack.PHOTO || scene != null) }
 }
 
+/** O fundo e o que vai por cima. Vídeo toca entre a imagem parada e o escurecido do texto. */
+@Composable
+internal fun Scenery(d: CardScene, live: Boolean, veiled: Boolean, modifier: Modifier = Modifier, align: Alignment = Alignment.TopStart, content: @Composable BoxScope.() -> Unit) {
+    val film = CardScene.film(d.back)?.takeIf { live && motion() }
+    if (film == null) Box(modifier.backdrop(d, live, veiled), align, content = content)
+    else Box(modifier.backdrop(d, false, false), align) {
+        LoopVideo(film, Modifier.matchParentSize()); if (veiled) Box(Modifier.matchParentSize().drawBehind { drawIntoCanvas { d.veil(it.nativeCanvas, size.width, size.height) } })
+        content()
+    }
+}
+/** As animações do sistema estão ligadas. */
+@Composable
+private fun motion(): Boolean { val r = LocalContext.current.contentResolver; return remember { android.provider.Settings.Global.getFloat(r, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0f } }
+
 /** O tempo só é lido na hora de desenhar: animar não recompõe nada. Com as animações do sistema desligadas, fica parado. */
 @Composable
 internal fun Modifier.backdrop(d: CardScene, live: Boolean, veiled: Boolean = true): Modifier {
-    val ctx = LocalContext.current; val t = remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(live) { if (live && android.provider.Settings.Global.getFloat(ctx.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0f) { var last = 0L; while (true) withInfiniteAnimationFrameNanos { now -> if (last != 0L) t.floatValue += ((now - last) / 1e9f).coerceAtMost(0.05f); last = now } } }
+    val move = motion(); val t = remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(live) { if (live && move) { var last = 0L; while (true) withInfiniteAnimationFrameNanos { now -> if (last != 0L) t.floatValue += ((now - last) / 1e9f).coerceAtMost(0.05f); last = now } } }
     return drawBehind { drawIntoCanvas { d.draw(it.nativeCanvas, size.width, size.height, t.floatValue, veiled) } }
 }
 
@@ -147,7 +161,7 @@ fun PlayerCard(modifier: Modifier = Modifier, carId: String? = null, onCar: ((St
         // P1 é o principal. Tocar mostra as marcas de cada carro.
         if (onCar != null && cars.size > 1) Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) { cars.forEach { k ->
             val on = k.id == car.id
-            Text(if (k.mine) "${Garage.seat(cars, k.id)} ${k.info.model}" else "${k.info.model} · ${k.use.tag}", Modifier.clip(RoundedCornerShape(9.dp)).background(if (on) c.accent else ink.chip).clickable(onClickLabel = "Ver este carro") { onCar(k.id) }.padding(horizontal = 13.dp, vertical = 10.dp),
+            Text(if (k.mine) "${Garage.seat(cars, k.id)} ${k.info.model}" else "${k.info.model} · ${s.owners[k.id]?.let { "@${it.username}" } ?: k.use.tag}", Modifier.clip(RoundedCornerShape(9.dp)).background(if (on) c.accent else ink.chip).clickable(onClickLabel = "Ver este carro") { onCar(k.id) }.padding(horizontal = 13.dp, vertical = 10.dp),
                 color = if (on) c.onAccent else Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, style = flat())
         } }
         if (s.driving != null) Row(Modifier.clip(RoundedCornerShape(9.dp)).background(ink.chip).padding(horizontal = 12.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {

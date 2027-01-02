@@ -1,5 +1,6 @@
 import { pagina } from "./card";
 import { abre, confere, Falha, google, opcoes, pede, quem } from "./entrar";
+import { arruma, desmarca, marca, marcas, tira } from "./marcas";
 import { limpa, publico, semFundo, type Perfil } from "./perfil";
 
 /**
@@ -78,6 +79,17 @@ async function api(req: Request, env: Vars, path: string[], origem: string): Pro
     const r = await env.DB.prepare(`${COLS} WHERE u.listed = 1 AND u.public = 1 AND u.username >= ?1 AND u.username < ?1 || '~' ORDER BY u.username LIMIT 20`).bind(q).all<User>();
     return { people: r.results.map((u) => cartao(u, u.username!, limpa(JSON.parse(u.data)), origem)) };
   }
+  // Dono marcado no carro de um amigo.
+  if (path[0] === "me" && path[1] === "tags") {
+    const car = path[2] ?? "";
+    if (req.method === "PUT" && path.length === 3) {
+      if (!(await env.BUSCA.limit({ key: `marca:${eu.id}` })).success) throw new Falha(429, "Muitas marcações seguidas. Espere um minuto");
+      const b = await corpo(req); await marca(env.DB, await conta(env, eu.id), car, b.username, now);
+    } else if (req.method === "DELETE" && path.length === 3) await desmarca(env.DB, eu.id, car);
+    else if (req.method === "DELETE" && path.length === 4) await tira(env.DB, eu.id, car, path[3]!);
+    else if (req.method !== "GET" || path.length !== 2) throw new Falha(404, "Não encontrado");
+    return marcas(env.DB, eu.id, origem);
+  }
   switch (rota) {
     case "GET me": return visao(await conta(env, eu.id));
     case "PUT me": {
@@ -88,10 +100,11 @@ async function api(req: Request, env: Vars, path: string[], origem: string): Pro
       if (pub && !n) throw new Falha(400, "Escolha um nome de usuário antes de abrir o card");
       try { await env.DB.prepare("UPDATE users SET username = ?, data = ?, public = ?, listed = ?, updated_at = ? WHERE id = ?").bind(n, data, pub, lista, now, eu.id).run(); }
       catch (e) { if (String(e).includes("UNIQUE")) throw new Falha(409, "Este nome de usuário já é de outra pessoa"); throw e; }
+      if (b.profile !== undefined) await arruma(env.DB, eu.id, novo);
       return visao(await conta(env, eu.id));
     }
     case "DELETE me":
-      await env.DB.batch(["media", "sessions", "logins"].map((t) => env.DB.prepare(`DELETE FROM ${t} WHERE user_id = ?`).bind(eu.id)).concat(env.DB.prepare("DELETE FROM users WHERE id = ?").bind(eu.id))); return { ok: true };
+      await env.DB.batch(["media", "sessions", "logins"].map((t) => env.DB.prepare(`DELETE FROM ${t} WHERE user_id = ?`).bind(eu.id)).concat(env.DB.prepare("DELETE FROM tags WHERE user_id = ?1 OR owner_id = ?1").bind(eu.id), env.DB.prepare("DELETE FROM users WHERE id = ?").bind(eu.id))); return { ok: true };
     case "GET me/photo": case "GET me/scene": {
       const m = await env.DB.prepare("SELECT data FROM media WHERE user_id = ? AND kind = ?").bind(eu.id, path[1]).first<{ data: string }>(); if (!m) throw new Falha(404, "Sem foto");
       return new Response(Uint8Array.fromBase64(m.data), { headers: { "content-type": "image/jpeg", "cache-control": "no-store" } });

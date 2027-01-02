@@ -9,6 +9,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.*
@@ -27,6 +28,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -43,6 +45,7 @@ import app.grid.data.newId
 import app.grid.share.MediaBox
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.max
@@ -57,12 +60,13 @@ private enum class Pane { PROFILE, ADD, OTHER, SHARE }
 fun PilotScreen(onBack: () -> Unit, onJoin: () -> Unit = {}, onSearch: () -> Unit = {}) {
     val g = LocalGraph.current; val c = LocalColors.current; val s by g.store.state.collectAsState(); val p = s.profile; val cars = p.garage
     val session by g.account.session.collectAsState(); val opt by g.account.options.collectAsState()
-    var pane by remember { mutableStateOf<Pane?>(null) }; var edit by remember { mutableStateOf<String?>(null) }; var versus by remember { mutableStateOf<Friend?>(null) }; var studio by rememberSaveable { mutableStateOf(false) }
+    var pane by remember { mutableStateOf<Pane?>(null) }; var edit by remember { mutableStateOf<String?>(null) }; var versus by remember { mutableStateOf<Friend?>(null) }; var lent by remember { mutableStateOf<String?>(null) }; var studio by rememberSaveable { mutableStateOf(false) }
     var shown by remember(s.driving) { mutableStateOf(s.car.id) }; val car = cars.firstOrNull { it.id == shown } ?: s.car
     LaunchedEffect(Unit) { if (opt == null) attempt { g.account.loadOptions() } }
     if (studio) { CardStudio(onJoin) { studio = false }; return }
     when (pane) { Pane.PROFILE -> ProfileSheet { pane = null }; Pane.ADD -> CarSheet(null) { pane = null }; Pane.OTHER -> OtherCarSheet { pane = null }; Pane.SHARE -> ShareCardSheet(onJoin) { pane = null }; null -> Unit }
     cars.firstOrNull { it.id == edit }?.let { CarSheet(it) { edit = null } }
+    s.borrowed.firstOrNull { it.key == lent }?.let { LentSheet(it) { lent = null } }
     versus?.let { f -> VersusSheet(f) { versus = null } }
     Frame("Piloto e amigos", onBack, { Tap(Ico.SEARCH, "Procurar pilotos", onSearch); Tap(Ico.SHARE, "Enviar meu card", { pane = Pane.SHARE }) }) { Scroll {
         PlayerCard(carId = car.id, onCar = { shown = it })
@@ -70,9 +74,16 @@ fun PilotScreen(onBack: () -> Unit, onJoin: () -> Unit = {}, onSearch: () -> Uni
         if (session == null && opt?.any == true) Panel(onClick = onJoin) { Row(verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text("Crie sua conta grátis", fontWeight = FontWeight.Bold); Dim("Guarde seu perfil, use em outro aparelho e mande seu card por link") }; Icon(Ico.NEXT, 22.dp) } }
 
         Heading("Garagem")
-        cars.forEach { k -> CarRow(k, Garage.tag(cars, k), k.id == s.car.id, { edit = k.id }) { g.drive.useCar(k.id); shown = k.id } }
+        cars.forEach { k -> CarRow(k, Garage.tag(cars, k), k.id == s.car.id, { edit = k.id }, s.owners[k.id]) { g.drive.useCar(k.id); shown = k.id } }
         Tools(Tool(Ico.CAR, "Estou em outro carro") { pane = Pane.OTHER }, Tool(Ico.PLUS, "Novo carro") { pane = Pane.ADD })
 
+        if (session != null && s.borrowed.isNotEmpty()) {
+            Heading("Dirigiram seu carro")
+            s.borrowed.forEach { b -> Panel(onClick = { lent = b.key }) { Row(verticalAlignment = Alignment.CenterVertically) {
+                Avatar(b.by.name, photo = b.by.photo)
+                Column(Modifier.weight(1f).padding(horizontal = 14.dp)) { Text(b.by.name, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis); Dim("@${b.by.username} · ${b.car.info.title} · ${num(b.car.km, 0)} km") }; Icon(Ico.NEXT, 20.dp, c.dim)
+            } } }
+        }
         if (car.best.isNotEmpty()) Panel { Heading(if (cars.size > 1) "Melhores marcas no ${car.info.model}" else "Melhores marcas"); AccelTimer.keys.mapNotNull { car.best[it] }.forEach { a -> Row(Modifier.fillMaxWidth().padding(vertical = 6.dp)) { Text(AccelTimer.label(a.key), Modifier.weight(1f), color = c.dim); Dim(date(a.at) + "   "); Text("${num(a.seconds, 2)} s", fontWeight = FontWeight.Bold) } } }
         Heading("Amigos")
         if (s.friends.isEmpty()) Dim("Procure pelo @ ou mande seu card no WhatsApp. Com um amigo aqui vocês comparam tempos, e os percursos que ele enviar viram fantasma para você.", size = 14)
@@ -82,13 +93,13 @@ fun PilotScreen(onBack: () -> Unit, onJoin: () -> Unit = {}, onSearch: () -> Uni
 }
 
 @Composable
-private fun CarRow(k: GarageCar, tag: String, using: Boolean, onEdit: () -> Unit, onUse: () -> Unit) {
+private fun CarRow(k: GarageCar, tag: String, using: Boolean, onEdit: () -> Unit, who: TagPerson? = null, onUse: () -> Unit) {
     val c = LocalColors.current
     Panel(onClick = onEdit) { Row(verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(52.dp, 42.dp).clip(Slant).background(if (k.mine) c.accent else c.raised), Alignment.Center) { if (k.mine) Text(tag, color = c.onAccent, fontWeight = FontWeight.Bold, fontSize = 17.sp) else Icon(Ico.CAR, 22.dp, c.dim) }
         Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
             Text(k.info.title, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Dim(listOfNotNull(k.use.tag.takeIf { !k.mine }, k.note.takeIf { it.isNotBlank() }, "${k.info.powerCv} cv", "${num(k.km, 0)} km").joinToString(" · "))
+            Dim(listOfNotNull(k.use.tag.takeIf { !k.mine }, who?.let { "@${it.username}" } ?: k.note.takeIf { it.isNotBlank() }, "${k.info.powerCv} cv", "${num(k.km, 0)} km").joinToString(" · "))
         }
         if (using) Tag("Em uso", true) else Action("Usar", onUse, primary = false)
     } }
@@ -104,6 +115,7 @@ internal class CarForm(private val k: CarProfile?) {
     private val y get() = year.toIntOrNull()?.takeIf { it in 1950..2100 }; private val p get() = if (cv.isBlank()) d.powerCv else cv.toIntOrNull()?.takeIf { it in 10..3000 }
     private val l get() = parseNum(liters)?.takeIf { it in 0.3..10.0 }; private val w get() = kg.toIntOrNull()?.takeIf { it in 300..8000 }; private val t get() = parseNum(tank)?.takeIf { it in 5.0..300.0 }; private val r get() = red.toIntOrNull()?.takeIf { it in 2000..14000 }
     val badYear get() = year.length >= 4 && y == null; val badCv get() = p == null; val badLiters get() = l == null; val badKg get() = w == null; val badTank get() = t == null; val badRed get() = r == null
+    fun fill(x: CarProfile) { brand = x.brand; model = x.model; year = "${x.year}"; cv = "${x.powerCv}"; liters = num(x.displacementL, 1); kg = "${x.massKg}"; tank = num(x.tankL, 0); red = "${x.redline}"; fuel = x.fuel }
     fun build(): CarProfile? {
         if (brand.isBlank() || model.isBlank()) return null
         // Outro motor ou combustível: a correção feita pela bomba deixa de valer.
@@ -128,13 +140,14 @@ internal fun CarFields(f: CarForm, details: Boolean) {
 @Composable
 fun CarSheet(car: GarageCar?, onClose: () -> Unit) {
     val g = LocalGraph.current; val s by g.store.state.collectAsState(); val f = remember(car?.id) { CarForm(car?.info) }; val seat = car?.let { Garage.seat(s.profile.garage, it.id) }
-    var gone by remember { mutableStateOf(false) }; var note by remember { mutableStateOf(car?.note.orEmpty()) }
+    var gone by remember { mutableStateOf(false) }; var note by remember { mutableStateOf(car?.note.orEmpty()) }; val was = car?.let { s.owners[it.id] }; var who by remember(car?.id, was?.id) { mutableStateOf(was) }
     if (gone && car != null) Confirm("Apagar ${car.info.title}?", "As marcas e os abastecimentos dele somem. Os trajetos continuam na lista.", "Apagar", { gone = false }) { if (car.id == s.driving) g.drive.useCar(null); g.store.update { Garage.remove(it, car.id) }; g.account.syncSoon(); onClose() }
     Sheet(if (car == null) "Novo carro" else if (seat != null) "$seat · ${car.info.model}" else car.info.title, onClose) {
         CarFields(f, car != null)
-        if (car != null && !car.mine) Field(noteLabel(car.use), note, { note = it.take(40) })
+        if (car != null && car.use == CarUse.FRIEND) OwnerField(note, { note = it }, who) { w, _ -> who = w; if (w != null) note = w.name.take(40) }
+        else if (car != null && !car.mine) Field(noteLabel(car.use), note, { note = it.take(40) })
         val built = f.build()
-        Action("Salvar", { g.store.update { x -> if (car == null) Garage.add(x, GarageCar(newId(), built!!)) else Garage.edit(x, car.id) { it.copy(info = built!!, note = note.trim()) } }; g.account.syncSoon(); onClose() }, Modifier.fillMaxWidth(), enabled = built != null)
+        Action("Salvar", { g.store.update { x -> if (car == null) Garage.add(x, GarageCar(newId(), built!!)) else Garage.edit(x, car.id) { it.copy(info = built!!, note = note.trim()) } }; if (car != null && who?.username != was?.username) g.account.tag(car.id, who) else g.account.syncSoon(); onClose() }, Modifier.fillMaxWidth(), enabled = built != null)
         if (car != null) Tools(
             if (car.mine && seat != "P1") Tool(Ico.STAR, "Tornar P1") { g.store.update { Garage.promote(it, car.id) }; g.account.syncSoon(); onClose() } else null,
             if (Garage.removable(s, car.id)) Tool(Ico.TRASH, "Apagar carro", true) { gone = true } else null,
@@ -142,22 +155,98 @@ fun CarSheet(car: GarageCar?, onClose: () -> Unit) {
     }
 }
 
+private val Handle = Regex("[a-z0-9._]{2,20}")
+private fun DriverProfile.tagged(photo: String?) = TagPerson(id, username, name.ifBlank { username }, photo)
+
+/**
+ * De quem é o carro. Escrever o nome já basta; escolher alguém da lista marca a pessoa, como numa foto do Instagram.
+ * [onPick] recebe também os carros dela, para preencher os dados.
+ */
+@Composable
+internal fun OwnerField(note: String, onNote: (String) -> Unit, who: TagPerson?, onPick: (TagPerson?, DriverProfile?) -> Unit) {
+    val g = LocalGraph.current; val c = LocalColors.current; val s by g.store.state.collectAsState(); val session by g.account.session.collectAsState(); val keys = LocalSoftwareKeyboardController.current
+    if (who != null) {
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(mix(c.card, c.accent, 0.14f)).border(1.dp, c.accentText.copy(alpha = 0.5f), RoundedCornerShape(12.dp)).padding(start = 12.dp, top = 6.dp, bottom = 6.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Avatar(who.name, photo = who.photo)
+            Column(Modifier.weight(1f).padding(horizontal = 12.dp)) { Dim("De quem é"); Text("@${who.username}", color = c.accentText, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis); if (who.name != who.username) Dim(who.name) }
+            Tap(Ico.CLOSE, "Tirar marcação", { onPick(null, null) }, tint = c.dim, size = 18.dp)
+        }
+        Dim("${who.name.substringBefore(' ')} recebe um aviso e vê neste carro os seus tempos, a velocidade máxima e os quilômetros. Trajetos nunca aparecem."); return
+    }
+    val can = session?.username != null; val q = note.trim().lowercase().removePrefix("@"); val handle = Handle.matches(q)
+    var found by remember { mutableStateOf<List<PublicCard>>(emptyList()) }; var state by remember { mutableStateOf("") }
+    LaunchedEffect(q, can) {
+        found = emptyList(); state = ""; if (!can || !handle) return@LaunchedEffect
+        state = "Procurando"; delay(350)
+        val e = attempt {
+            val l = g.account.search(q)
+            // Quem abriu o card mas não aparece na busca só é achado pelo @ inteiro.
+            val exact = if (q.length < 3 || l.any { it.profile.username == q }) null else try { g.account.find(q) } catch (x: AccountError) { if (x.status == 404) null else throw x }
+            found = (listOfNotNull(exact) + l).filter { it.profile.id != session?.id }
+        }
+        state = e ?: ""
+    }
+    Field("De quem é (opcional)", note, { onNote(it.take(40)) })
+    val near = if (!can) emptyList() else s.friends.filter { it.profile.username.isNotEmpty() && (q.isEmpty() || it.profile.username.startsWith(q) || it.profile.name.lowercase().contains(q)) }.map { PublicCard(it.profile, it.photo) }
+    val list = (near + found).distinctBy { it.profile.username }.take(4)
+    if (list.isNotEmpty()) Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(c.raised)) { list.forEachIndexed { i, k ->
+        if (i > 0) Line(58.dp)
+        Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = "Marcar @${k.profile.username}") { keys?.hide(); onPick(k.profile.tagged(k.photo), k.profile) }.padding(horizontal = 12.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+            Avatar(k.profile.name.ifBlank { k.profile.username }, photo = k.photo)
+            Column(Modifier.weight(1f).padding(horizontal = 12.dp)) { Text("@${k.profile.username}", fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis); Dim("${k.profile.name.ifBlank { "Piloto" }} · ${k.profile.main.info.title}") }
+            Text("Marcar", color = c.accentText, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+        }
+    } }
+    Dim(when {
+        session == null -> "Com uma conta no PITDASH dá para marcar o @ do dono, e ele fica sabendo que você dirigiu o carro."
+        !can -> "Escolha um nome de usuário em Editar perfil para marcar o @ do dono."
+        q.isEmpty() -> "Se a pessoa também usa o PITDASH, digite o @ dela para marcar."
+        state.isNotEmpty() -> state
+        list.isEmpty() && handle -> "Nenhum @$q com o card aberto. Fica só o nome, sem marcação."
+        else -> "Toque em alguém da lista para marcar, ou deixe só o nome."
+    })
+}
+
 private fun noteLabel(u: CarUse) = when (u) { CarUse.RENTAL -> "Locadora (opcional)"; CarUse.FRIEND -> "De quem é (opcional)"; CarUse.TEST -> "Concessionária (opcional)"; else -> "Observação (opcional)" }
 
 /** Alugado, de amigo ou test drive: trajetos e tempos ficam no perfil da pessoa, no carro certo. */
 @Composable
 fun OtherCarSheet(onClose: () -> Unit) {
-    val g = LocalGraph.current; val s by g.store.state.collectAsState(); val f = remember { CarForm(null) }; var use by remember { mutableStateOf(CarUse.RENTAL) }; var note by remember { mutableStateOf("") }
+    val g = LocalGraph.current; val s by g.store.state.collectAsState(); val f = remember { CarForm(null) }; var use by remember { mutableStateOf(CarUse.RENTAL) }; var note by remember { mutableStateOf("") }; var who by remember { mutableStateOf<TagPerson?>(null) }; var theirs by remember { mutableStateOf<List<GarageCar>>(emptyList()) }
     fun drive(id: String?) { g.drive.useCar(id); onClose() }
     val known = s.profile.garage.filter { it.id != s.car.id }
     Sheet("Em qual carro você está?", onClose) {
-        if (known.isNotEmpty()) { known.forEach { k -> CarRow(k, Garage.tag(s.profile.garage, k), false, { drive(k.id) }) { drive(k.id) } }; Heading("Outro carro") }
+        if (known.isNotEmpty()) { known.forEach { k -> CarRow(k, Garage.tag(s.profile.garage, k), false, { drive(k.id) }, s.owners[k.id]) { drive(k.id) } }; Heading("Outro carro") }
         Choice(CarUse.entries - CarUse.OWN, use, { it.label }, { use = it })
-        CarFields(f, false); Field(noteLabel(use), note, { note = it.take(40) })
+        if (use == CarUse.FRIEND) {
+            OwnerField(note, { note = it }, who) { w, p -> who = w; if (w != null) note = w.name.take(40); theirs = p?.garage.orEmpty().filter { it.mine && it.info.model.isNotBlank() }; theirs.singleOrNull()?.let { if (f.model.isBlank()) f.fill(it.info) } }
+            if (theirs.size > 1) { Dim("Qual carro dele ou dela?"); Choice(theirs, theirs.firstOrNull { it.info.brand == f.brand && it.info.model == f.model && "${it.info.year}" == f.year }, { it?.info?.title.orEmpty() }, { it?.let { k -> f.fill(k.info) } }) }
+        }
+        key(theirs) { CarFields(f, false) }; if (use != CarUse.FRIEND) Field(noteLabel(use), note, { note = it.take(40) })
         val built = f.build()
-        Action("Dirigir este carro", { val id = newId(); g.store.update { Garage.add(it, GarageCar(id, built!!, use, note.trim())) }; g.account.syncSoon(); drive(id) }, Modifier.fillMaxWidth(), Ico.CAR, enabled = built != null)
+        Action("Dirigir este carro", { val id = newId(); g.store.update { Garage.add(it, GarageCar(id, built!!, use, note.trim())) }; val w = who; if (use == CarUse.FRIEND && w != null) g.account.tag(id, w) else g.account.syncSoon(); drive(id) }, Modifier.fillMaxWidth(), Ico.CAR, enabled = built != null)
         Dim("Os próximos trajetos, percursos e marcas ficam no seu perfil com este carro, sem misturar com as marcas do seu. Quando voltar, toque em Usar no P1.")
     }
+}
+
+/** O que outra pessoa fez no meu carro. Quem foi marcado tira a marcação quando quiser. */
+@Composable
+private fun LentSheet(b: Borrowed, onClose: () -> Unit) {
+    val g = LocalGraph.current; val c = LocalColors.current; val s by g.store.state.collectAsState(); val scope = rememberCoroutineScope(); var msg by remember { mutableStateOf<String?>(null) }; var busy by remember { mutableStateOf(false) }; var drop by remember { mutableStateOf(false) }; var card by remember { mutableStateOf(false) }
+    if (drop) Confirm("Tirar a marcação?", "Este carro sai da sua lista e ${b.by.name} não consegue marcar você nele de novo.", "Tirar", { drop = false }) { scope.launch { busy = true; val e = attempt { g.account.untag(b) }; busy = false; if (e == null) onClose() else msg = e } }
+    if (card) FriendLinkSheet(b.by.username) { card = false }
+    Sheet(b.car.info.title, onClose) {
+        Row(verticalAlignment = Alignment.CenterVertically) { Avatar(b.by.name, photo = b.by.photo); Column(Modifier.weight(1f).padding(start = 12.dp)) { Text(b.by.name, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis); Dim("@${b.by.username} marcou você em ${date(b.at)}") } }
+        Panel { Dim("Neste carro"); Spacer(Modifier.height(4.dp)); LentStats(b.car) }
+        msg?.let { Text(it, color = c.warn) }
+        if (b.by.open && b.by.username.isNotEmpty()) Action("Ver o card de ${b.by.name.substringBefore(' ')}", { card = true }, Modifier.fillMaxWidth(), Ico.USERS, primary = s.friends.none { it.profile.id == b.by.id })
+        Action(if (busy) "Tirando" else "Tirar marcação", { drop = true }, Modifier.fillMaxWidth(), Ico.CLOSE, primary = false, danger = true, enabled = !busy)
+    }
+}
+@Composable
+private fun LentStats(k: GarageCar) = Row(Modifier.fillMaxWidth()) {
+    @Composable fun stat(t: String, v: String) = Column(Modifier.weight(1f)) { Dim(t); Text(v, fontWeight = FontWeight.Bold, fontSize = 18.sp, maxLines = 1) }
+    stat("0 a 100", k.best["0-100"]?.let { "${num(it.seconds, 1)} s" } ?: "--"); stat("Máxima", if (k.topSpeed > 0) "${num(k.topSpeed, 0)} km/h" else "--"); stat("Rodados", "${num(k.km, 0)} km")
 }
 
 // ---------------------------------------------------------------- Perfil e foto

@@ -40,13 +40,17 @@ class AccountTest {
 
     /** Um servidor de uma conta só, com o código 123456. */
     private class Fake : Wire("") {
-        var id = "u1"; var opts = """{"google":"app","email":true,"phone":true}"""; var off = false; var username: String? = null; var public = false; var listed = false; var profile = "{}"; var photo: ByteArray? = null; var card: ByteArray? = null; var scene: ByteArray? = null; var at = 1000L; var cardAt = 1000L; var out = false; var isNew = true; val log = ArrayList<String>()
+        val tags = HashMap<String, String>(); var borrowed = ""; var id = "u1"; var opts = """{"google":"app","email":true,"phone":true}"""; var off = false; var username: String? = null; var public = false; var listed = false; var profile = "{}"; var photo: ByteArray? = null; var card: ByteArray? = null; var scene: ByteArray? = null; var at = 1000L; var cardAt = 1000L; var out = false; var isNew = true; val log = ArrayList<String>()
         private fun me() = """{"id":"$id","username":${if (username == null) "null" else "\"$username\""},"public":$public,"listed":$listed,"photo":${photo?.let { at }},"card":${card?.let { cardAt }},"scene":${scene?.let { at }},"updatedAt":1,"profile":$profile}"""
         override fun send(method: String, path: String, token: String?, body: ByteArray?, type: String): Pair<Int, ByteArray> {
             if (off) throw IOException("sem rede"); synchronized(log) { log += "$method $path" }; val b = body?.decodeToString().orEmpty()
             fun ok(s: String) = 200 to s.encodeToByteArray()
+            fun tags() = ok("""{"owners":[${tags.entries.joinToString(",") { (c, u) -> """{"car":"$c","person":{"id":"r1","username":"$u","name":"Rafa Lima","open":true}}""" }}],"borrowed":[$borrowed]}""")
             fun no(c: Int, m: String) = c to """{"error":"$m"}""".encodeToByteArray()
             if (path.startsWith("/v1/me") && (token != "t" || out)) return no(401, "Entre de novo")
+            if (path.startsWith("/v1/me/tags")) { val car = path.substringAfterLast('/')
+                return when { method == "PUT" -> { val u = org.json.JSONObject(b).getString("username"); if (u != "rafa") no(404, "Esta pessoa não existe ou está com o card fechado") else if ("\"$car\"" !in profile) no(404, "carro") else { tags[car] = u; tags() } }
+                    method == "DELETE" -> { if (path.count { it == '/' } == 5) borrowed = "" else tags.remove(car); tags() }; else -> tags() } }
             return when ("$method $path") {
                 "GET /v1/auth/options" -> ok(opts); "POST /v1/auth/code" -> ok("""{"id":"c1"}""")
                 "POST /v1/auth/verify" -> if ("\"123456\"" in b) ok("""{"token":"t","isNew":$isNew,"user":${me()}}""") else no(400, "Código errado. Confira e tente de novo")
@@ -216,8 +220,37 @@ class AccountTest {
         // Quem entra depois neste aparelho não herda o fundo.
         h.account.setScene(picture); h.account.sync(); h.account.leave(); fake.id = "u2"; fake.profile = "{}"; fake.photo = null; fake.scene = null; fake.isNew = true; h.account.login(); assertEquals("", h.store.state.value.profile.back); assertNull(h.account.scene.value); assertNull(fake.scene)
     }
+    private val lent get() = """{"car":{"id":"c9","info":{"brand":"Honda","model":"Civic","year":2001,"powerCv":115},"use":"FRIEND","topSpeed":151.0,"best":{"0-100":{"key":"0-100","seconds":11.9,"at":1}},"km":43.0},"by":{"id":"r1","username":"rafa","name":"Rafa Lima","open":true},"at":${System.currentTimeMillis()}}"""
+    /** Digitar o @, escolher na lista e dirigir: o dono fica marcado, os dados do carro vêm do card dele. */
+    @Test @Config(qualifiers = "w411dp-h1100dp-port-xhdpi") fun marcarDono() {
+        val g = graph(); runBlocking { g.account.login(); g.account.setUsername("ana.souza") }; show(g) { PilotScreen({}) }
+        tap("Estou em outro carro"); tap("De amigo"); see("digite o @ dela"); type("De quem é", "@raf"); see("Rafa Lima"); snap("84_marcar_busca"); tap2("Rafa Lima"); see("recebe um aviso"); see("Gol GTI"); snap("85_marcado"); tap("Dirigir este carro")
+        repeat(60) { if (fake.tags.isEmpty()) { rule.mainClock.advanceTimeBy(100); Thread.sleep(25) } }
+        val s = g.store.state.value; val k = s.car; assertEquals(CarUse.FRIEND, k.use); assertEquals("Volkswagen Gol GTI 1994", k.info.title); assertEquals("Rafa Lima", k.note); assertEquals("rafa", s.owners[k.id]?.username); assertEquals("rafa", fake.tags[k.id])
+        see("@rafa"); snap("86_garagem_marcada"); runBlocking { g.account.sync() }; assertTrue(g.store.state.value.tagQueue.isEmpty()); assertEquals("rafa", g.store.state.value.owners[k.id]?.username)
+        g.account.tag(k.id, null); runBlocking { g.account.sync() }; assertTrue(fake.tags.isEmpty() && g.store.state.value.owners.isEmpty())
+    }
+    /** Sem internet a marca espera; recusada, sai da fila e avisa. Sem conta, fica só o nome. */
+    @Test fun marcarSemInternet() {
+        val g = graph(); val a = g.account; runBlocking { a.login(); a.setUsername("ana.souza") }; g.store.update { Garage.add(it, GarageCar("am", CarProfile("Fiat", "Uno", 1994, 61), CarUse.FRIEND)) }
+        fake.off = true; a.tag("am", TagPerson("r1", "rafa", "Rafa Lima")); runBlocking { assertFailsWith<AccountError> { a.sync() } }; assertEquals("rafa", g.store.state.value.tagQueue["am"]); assertEquals("rafa", g.store.state.value.owners["am"]?.username)
+        fake.off = false; runBlocking { a.sync() }; assertEquals("rafa", fake.tags["am"]); assertTrue(g.store.state.value.tagQueue.isEmpty())
+        a.tag("am", TagPerson("z", "fechado", "Zé")); runBlocking { a.sync() }; assertTrue(g.store.state.value.tagQueue.isEmpty()); assertEquals("rafa", g.store.state.value.owners["am"]?.username); assertTrue(g.alerts.list.value.any { "@fechado não foi marcado" in it.title })
+        g.store.update { Garage.remove(it, "am") }; a.tag("am", TagPerson("r1", "rafa", "Rafa")); runBlocking { a.sync() }; assertTrue(g.store.state.value.tagQueue.isEmpty(), "carro apagado não trava a fila")
+    }
+    @Test fun marcarSemConta() { val g = graph(); show(g) { OtherCarSheet {} }; tap("De amigo"); see("Com uma conta no PITDASH"); type("De quem é", "rafa"); assertEquals(0, fake.calls("GET /v1/search?q=rafa")) }
+    /** Do outro lado: chega um aviso só, aparece em Piloto e amigos, e dá para tirar. */
+    @Test @Config(qualifiers = "w411dp-h1100dp-port-xhdpi") fun dirigiramMeuCarro() {
+        val g = graph(); fake.borrowed = lent; runBlocking { g.account.login(); g.account.sync(); g.account.sync() }; assertEquals(1, g.alerts.list.value.count { it.title == "Rafa Lima marcou você" })
+        show(g) { PilotScreen({}) }; see("Dirigiram seu carro"); snap("87_dirigiram"); tap2("@rafa · Honda Civic 2001 · 43 km"); see("151 km/h"); see("11,9 s"); snap("88_dirigiram_detalhe"); tap("Tirar marcação"); see("não consegue marcar"); tap("Tirar")
+        repeat(60) { if (g.store.state.value.borrowed.isNotEmpty()) { rule.runOnIdle { }; rule.mainClock.advanceTimeBy(100); Thread.sleep(20) } }; assertTrue(g.store.state.value.borrowed.isEmpty() && fake.borrowed.isEmpty())
+        fake.borrowed = lent; runBlocking { g.account.sync() }; g.account.leave(); assertTrue(g.store.state.value.borrowed.isEmpty(), "ao sair da conta a lista some")
+    }
+    private fun tap2(t: String) { rule.onNode(see(t) and hasClickAction()).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick); repeat(6) { rule.mainClock.advanceTimeBy(150); Thread.sleep(15) } }
     @Test fun editarMeuCard() {
         val g = graph(); show(g) { PilotScreen({}) }; tap("Editar meu card"); see("Animados"); see("Estáticos"); tap("Bandeirada"); assertEquals("flag", g.store.state.value.profile.back)
+        // Os animados são um carrossel: o terceiro aparece arrastando.
+        val reel = androidx.compose.ui.test.hasScrollToIndexAction(); rule.onNode(reel).performTouchInput { swipeLeft() }; repeat(8) { rule.mainClock.advanceTimeBy(150); Thread.sleep(12) }; tap("Drift na serra"); assertEquals("drift", g.store.state.value.profile.back); snap("83b_editar_card_drift")
         // A rolagem do teste espera um relógio que aqui anda à mão: toca direto.
         fun pick(t: String) { rule.onNode(see(t, true) and hasClickAction()).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick); rule.runOnIdle { } }
         pick("Chamas"); assertEquals("flames", g.store.state.value.profile.back); pick("Padrão"); assertEquals("", g.store.state.value.profile.back); pick("Correntes"); snap("83_editar_card")
@@ -234,6 +267,13 @@ class AccountTest {
         val card = URL(Regex("og:image\" content=\"([^\"]+)").find(html)!!.groupValues[1].replace(Regex("^https?://[^/]+"), base)).readBytes(); assertEquals(1000, android.graphics.BitmapFactory.decodeByteArray(card, 0, card.size).width)
         val f = a.find(who); assertEquals("Ana Souza", f.profile.name); assertEquals(1, f.profile.cars.size); assertTrue(f.photo!!.startsWith("http")); assertEquals("photo", f.profile.back); URL(f.profile.scene!!.replace(Regex("^https?://[^/]+"), base)).readBytes().let { b -> assertTrue(android.graphics.BitmapFactory.decodeByteArray(b, 0, b.size) != null) }
         assertTrue(a.search(who).isEmpty(), "só com link não aparece"); a.setListed(true); val hit = a.search(who.take(6)).single { it.profile.id == f.profile.id }; assertEquals(who, hit.profile.username); assertTrue(a.session.value!!.listed && hit.profile.accent == g.store.state.value.accent && hit.profile.level > 0)
+        // Marcação nos dois sentidos com uma segunda pessoa, que fala direto com o servidor.
+        val w = Wire(base); val dono = "d$who".take(20); fun api(m: String, p: String, t: String?, b: String?) = w.send(m, "/v1/$p", t, b?.encodeToByteArray(), "application/json").let { (c, r) -> assertEquals(200, c, r.decodeToString()); org.json.JSONObject(r.decodeToString()) }
+        val t = api("POST", "auth/verify", null, """{"id":"${api("POST", "auth/code", null, """{"kind":"email","to":"$dono@x.com"}""").getString("id")}","code":"${code()}"}""").getString("token")
+        api("PUT", "me", t, """{"username":"$dono","public":true,"profile":{"name":"Dono","cars":[{"id":"e1","info":{"brand":"Honda","model":"Civic","year":2001},"use":"FRIEND","topSpeed":120,"km":9}]}}""")
+        g.store.update { Garage.add(it, GarageCar("am", CarProfile("Chevrolet", "Corsa", 1996, 92), CarUse.FRIEND, "anotação")) }; a.tag("am", a.find(dono).profile.let { TagPerson(it.id, it.username, it.name) }); a.sync()
+        assertEquals(dono, g.store.state.value.owners["am"]?.username); assertTrue(g.store.state.value.tagQueue.isEmpty()); api("GET", "me/tags", t, null).toString().let { assertTrue("Corsa" in it && "Ana Souza" in it && "anotação" !in it, it) }
+        api("PUT", "me/tags/e1", t, """{"username":"$who"}"""); a.sync(); val b = g.store.state.value.borrowed.single(); assertEquals("Dono", b.by.name); assertEquals(120.0, b.car.topSpeed); assertTrue(g.alerts.list.value.any { it.title == "Dono marcou você" }); a.untag(b); assertTrue(g.store.state.value.borrowed.isEmpty()); api("DELETE", "me", t, null)
         a.sync(); a.setPublic(false); assertEquals(404, assertFailsWith<AccountError> { a.find(who) }.status); a.erase(); assertNull(a.session.value); Unit
     }
 }

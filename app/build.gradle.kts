@@ -11,7 +11,7 @@ plugins {
 val keys = Properties().apply { rootProject.file("keystore.properties").takeIf { it.exists() }?.inputStream()?.use(::load) }
 fun key(name: String): String? = keys.getProperty(name) ?: System.getenv("GRID_" + name.uppercase())
 
-val versionText = "0.1.9"
+val versionText = "0.1.10"
 
 android {
     namespace = "app.grid"

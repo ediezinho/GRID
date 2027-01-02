@@ -8,3 +8,8 @@ local.properties
 *.keystore
 keystore.properties
 dist/
+
+# Cena do fundo animado
+arte/drift/node_modules/
+arte/drift/quadros/
+arte/drift/ordem/

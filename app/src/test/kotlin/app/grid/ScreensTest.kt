@@ -367,8 +367,8 @@ class ScreensTest {
     @Test @Config(qualifiers = "w1024dp-h600dp-land-mdpi") fun cardEditarMultimidia() { garage(); back(CardBack.FLAG); shot("66c_editar_card_multimidia") { CardStudio({}) {} } }
     private fun plates(name: String, l: List<CardBack>, hue: Long) { val p = g.store.state.value.profile.copy(name = "Eduardo Cardoso", username = "eduardo", level = 6, accent = hue); val s = scenery(); val f = fakePhoto()
         shot(name, accent = hue) { androidx.compose.foundation.layout.Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp)) { l.forEach { b -> CallingCard(p.copy(back = b.key), null, own = f, scene = s) }; l.forEach { b -> CallingCardBig(p.copy(back = b.key), null, f) } } } }
-    @Test @Config(qualifiers = "w411dp-h1700dp-port-xhdpi") fun fundos1() = plates("67_fundos_1", CardBack.entries.subList(1, 7) - CardBack.PHOTO, 0xFF2E36FF)
-    @Test @Config(qualifiers = "w411dp-h1700dp-port-xhdpi") fun fundos2() = plates("67_fundos_2", CardBack.entries.subList(7, 13), 0xFFFFD600)
+    @Test @Config(qualifiers = "w411dp-h1700dp-port-xhdpi") fun fundos1() = plates("67_fundos_1", CardBack.entries.subList(1, 8) - CardBack.PHOTO, 0xFF2E36FF)
+    @Test @Config(qualifiers = "w411dp-h1700dp-port-xhdpi") fun fundos2() = plates("67_fundos_2", CardBack.entries.subList(8, 14), 0xFFFFD600)
     /** A imagem do link usa o mesmo fundo, com e sem foto, e cabe no limite do WhatsApp. */
     @Test fun fundosNoLink() { val a = CardArt(rule.activity); val p = g.store.state.value.profile.copy(name = "Eduardo Cardoso"); val sheet = Bitmap.createBitmap(2000, 1000, Bitmap.Config.ARGB_8888); val c = android.graphics.Canvas(sheet); val s = scenery(); val seen = HashSet<Int>()
         CardBack.entries.forEachIndexed { i, b -> val art = a.draw(p.copy(back = b.key), p.main, 8, 0xFF2E36FF.toInt(), if (i % 2 == 0) fakePhoto() else null, s); check(CardArt.jpeg(art, 290_000).size <= 290_000) { "$b: grande demais" }; check(seen.add(art.getPixel(980, 300) * 31 + art.getPixel(700, 260))) { "$b igual a outro" }

@@ -29,7 +29,7 @@ class Graph(val app: Context, tiles: TileStore? = null, wire: Wire = Wire()) {
     /** Há uma sessão do Android Auto aberta. */
     @Volatile var inCar = false
     val alerts = Alerts(app, store, scope) { onScreen }
-    val account = Accounts(app, store, scope, wire)
+    val account = Accounts(app, store, scope, wire, alerts)
     val drive = Drive(app, store, scope, alerts)
     val tiles = tiles ?: TileStore(File(app.filesDir, "tiles"))
     val camera = CameraHub(app, store, scope)

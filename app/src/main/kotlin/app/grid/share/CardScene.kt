@@ -20,13 +20,17 @@ class CardScene private constructor(val back: CardBack, private val hue: Int, pr
     fun draw(c: Canvas, w: Float, h: Float, t: Float = 0f, veiled: Boolean = true) {
         if (w < 1 || h < 1) return
         when (back) { CardBack.CHAINS -> { c.drawColor(0xFF121317.toInt()); light(c, w, h, 0.62f); chains(c, w, h, t) }; CardBack.FLAG -> flag.draw(c, w, h, t); else -> { cover(c, w, h); if (back == CardBack.CARBON) light(c, w, h, 0.5f) } }
-        if (!veiled) return
+        if (veiled) veil(c, w, h)
+    }
+    /** Só o escurecido do texto, para quando a cena é um vídeo por cima da imagem parada. */
+    fun veil(c: Canvas, w: Float, h: Float) {
         val key = (w.toRawBits().toLong() shl 32) or (h.toRawBits().toLong() and 0xFFFFFFFFL)
         if (made != key) { made = key
             val l = look(back); val v = l.veil and 0xFFFFFF
             fun a(x: Float) = ((x * 255).toInt() shl 24) or v
             veil.shader = LinearGradient(0f, 0f, w, h * 0.18f, intArrayOf(a(l.near), a((l.near + l.far) / 2), a(l.far)), floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP)
-            foot.shader = LinearGradient(0f, h, 0f, h * 0.38f, 0x80000000.toInt(), 0, Shader.TileMode.CLAMP)
+            foot.shader = if (l.deep) LinearGradient(0f, h, 0f, h * 0.18f, intArrayOf(0xE6000000.toInt() or v, 0xCC000000.toInt() or v, 0x60000000 or v, v), floatArrayOf(0f, 0.38f, 0.72f, 1f), Shader.TileMode.CLAMP)
+            else LinearGradient(0f, h, 0f, h * 0.38f, 0x80000000.toInt(), 0, Shader.TileMode.CLAMP)
         }
         c.drawRect(0f, 0f, w, h, veil); c.drawRect(0f, 0f, w, h, foot)
     }
@@ -93,18 +97,20 @@ class CardScene private constructor(val back: CardBack, private val hue: Int, pr
     }
 
     /** Véu atrás do texto, da esquerda para a direita, e a cor dos destaques. Sem [ink], vale a cor da pessoa. */
-    class Look(val veil: Int, val near: Float, val far: Float, val ink: Int? = null)
+    class Look(val veil: Int, val near: Float, val far: Float, val ink: Int? = null, /** Cena clara embaixo: escurece mais atrás dos números. */ val deep: Boolean = false)
 
     companion object {
         fun look(b: CardBack) = when (b) {
             CardBack.PHOTO -> Look(0x060910, 0.62f, 0.06f); CardBack.CHAINS -> Look(0x05060A, 0.52f, 0f); CardBack.FLAG -> Look(0x05060A, 0.80f, 0.16f); CardBack.HEARTS -> Look(0x78043C, 0.70f, 0.20f, 0xFFFFC2DA.toInt())
             CardBack.CHROME -> Look(0x05060C, 0.66f, 0.24f); CardBack.CARBON -> Look(0x040509, 0.34f, 0f); CardBack.NUTS -> Look(0x08080A, 0.70f, 0.20f, 0xFFFFC56B.toInt()); CardBack.TRAILS -> Look(0x03040A, 0.45f, 0f, 0xFFFF8A6B.toInt())
             CardBack.RAIN -> Look(0x040610, 0.58f, 0.04f, 0xFFFFB070.toInt()); CardBack.RETRO -> Look(0x14022A, 0.50f, 0f, 0xFFFF8AD8.toInt()); CardBack.FLAMES -> Look(0x0A0202, 0.52f, 0f, 0xFFFFC04A.toInt()); CardBack.BALLS -> Look(0x050610, 0.56f, 0f)
-            CardBack.LANES -> Look(0, 0f, 0f)
+            CardBack.DRIFT -> Look(0x04060F, 0.56f, 0.04f, 0xFFFFC53D.toInt(), true); CardBack.LANES -> Look(0, 0f, 0f)
         }
         private fun res(b: CardBack) = when (b) { CardBack.HEARTS -> R.drawable.card_hearts; CardBack.CHROME -> R.drawable.card_chrome; CardBack.CARBON -> R.drawable.card_carbon; CardBack.NUTS -> R.drawable.card_nuts; CardBack.TRAILS -> R.drawable.card_trails
-            CardBack.RAIN -> R.drawable.card_rain; CardBack.RETRO -> R.drawable.card_retro; CardBack.FLAMES -> R.drawable.card_flames; CardBack.BALLS -> R.drawable.card_balls; CardBack.LANES, CardBack.PHOTO, CardBack.CHAINS, CardBack.FLAG -> 0 }
+            CardBack.RAIN -> R.drawable.card_rain; CardBack.RETRO -> R.drawable.card_retro; CardBack.FLAMES -> R.drawable.card_flames; CardBack.BALLS -> R.drawable.card_balls; CardBack.DRIFT -> R.drawable.card_drift; CardBack.LANES, CardBack.PHOTO, CardBack.CHAINS, CardBack.FLAG -> 0 }
         private val links = intArrayOf(R.drawable.card_chain_0, R.drawable.card_chain_1, R.drawable.card_chain_2, R.drawable.card_chain_3, R.drawable.card_chain_4)
+        /** Fundos que são um vídeo. A imagem de [res] é o primeiro quadro: vale enquanto ele não abre, nas listas e no card enviado. */
+        fun film(b: CardBack): Int? = if (b == CardBack.DRIFT) R.raw.card_drift else null
         /** Imagens já abertas, medidas em KB. */
         private val kept = object : LruCache<String, Bitmap>(20_000) { override fun sizeOf(key: String, value: Bitmap) = value.byteCount / 1024 }
 

@@ -89,6 +89,11 @@ data class FuelEntry(
 
 @Serializable data class Friend(val profile: DriverProfile, val addedAt: Long, val photo: String? = null)
 
+/** Quem foi marcado, ou quem marcou, num carro de amigo. [open] diz se o card da pessoa está aberto. */
+@Serializable data class TagPerson(val id: String = "", val username: String = "", val name: String = "", val photo: String? = null, val open: Boolean = true)
+/** Um carro meu dirigido por outra pessoa, com o que ela fez nele. */
+@Serializable data class Borrowed(val car: GarageCar, val by: TagPerson, val at: Long = 0) { val key get() = "${by.id}/${car.id}" }
+
 @Serializable
 data class AppState(
     val accent: Long = 0xFF00D5C0, val theme: ThemeMode = ThemeMode.HEADLIGHT,
@@ -111,6 +116,12 @@ data class AppState(
     val driving: String? = null,
     /** Carros apagados aqui: sem isso eles voltariam da conta. */
     val removedCars: Set<String> = emptySet(),
+    /** Dono marcado em cada carro de amigo, pelo id do carro. */
+    val owners: Map<String, TagPerson> = emptyMap(),
+    /** Marcações esperando internet: id do carro e @ do dono, ou vazio para desmarcar. */
+    val tagQueue: Map<String, String> = emptyMap(),
+    /** Meus carros que outras pessoas dirigiram. */
+    val borrowed: List<Borrowed> = emptyList(),
 )
 
 @Serializable enum class ShareFormat(val label: String, val w: Int, val h: Int) { STORY("Story 9:16", 1080, 1920), POST("Post 4:5", 1080, 1350), SQUARE("Quadrado", 1080, 1080) }

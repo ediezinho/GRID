@@ -6,8 +6,13 @@ import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.snapping.SnapPosition
+import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -41,7 +46,8 @@ fun CardStudio(onJoin: () -> Unit, onBack: () -> Unit) {
     @Composable fun Options(m: Modifier) = Column(m.verticalScroll(rememberScrollState()).padding(bottom = 24.dp), Arrangement.spacedBy(12.dp)) {
         msg?.let { Text(it, color = c.warn, fontWeight = FontWeight.SemiBold) }
         CardBack.Group.entries.forEach { k ->
-            Heading(k.label); Grid(CardBack.entries.filter { it.group == k }, now) { b -> msg = null; if (b == CardBack.PHOTO && scene == null) pick() else g.account.setBack(b) }
+            val all = CardBack.entries.filter { it.group == k }; fun choose(b: CardBack) { msg = null; if (b == CardBack.PHOTO && scene == null) pick() else g.account.setBack(b) }
+            Heading(k.label); if (k == CardBack.Group.LIVE) Reel(all, now, ::choose) else Grid(all, now, ::choose)
             if (k == CardBack.Group.OWN && scene != null && now == CardBack.PHOTO) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Action("Trocar foto", pick, Modifier.weight(1f), Ico.IMAGE, primary = false)
                 Box(Modifier.size(50.dp).clip(RoundedCornerShape(14.dp)).background(mix(c.card, c.warn, 0.12f)).clickable(role = Role.Button, onClickLabel = "Remover foto de fundo") { drop = true }, Alignment.Center) { Icon(Ico.CLOSE, 20.dp, c.warn, "Remover foto de fundo") }
@@ -64,17 +70,26 @@ private fun Grid(all: List<CardBack>, now: CardBack, onPick: (CardBack) -> Unit)
     Column(Modifier.selectableGroup(), Arrangement.spacedBy(12.dp)) { all.chunked(cols).forEach { l -> Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { l.forEach { b -> Swatch(b, b == now, Modifier.weight(1f)) { onPick(b) } }; repeat(cols - l.size) { Spacer(Modifier.weight(1f)) } } } }
 }
 
+/** Carrossel dos animados: arrasta com o dedo e para alinhado. O próximo aparece pela metade, para mostrar que tem mais. */
+@Composable
+private fun Reel(all: List<CardBack>, now: CardBack, onPick: (CardBack) -> Unit) = BoxWithConstraints(Modifier.fillMaxWidth()) {
+    val gap = 10.dp; val n = if (maxWidth > 560.dp) 3.4f else 2.35f; val fits = all.size <= n.toInt(); val w = if (fits) (maxWidth - gap * (all.size - 1)) / all.size else (maxWidth - gap * n.toInt()) / n
+    val at = rememberLazyListState(all.indexOf(now).coerceAtLeast(0).let { if (it <= 1) 0 else it })
+    LazyRow(Modifier.fillMaxWidth().selectableGroup(), at, horizontalArrangement = Arrangement.spacedBy(gap), flingBehavior = rememberSnapFlingBehavior(at, SnapPosition.Start)) { items(all, { it.key }) { b -> Swatch(b, b == now, Modifier.width(w)) { onPick(b) } } }
+}
+
 /** Miniatura do fundo de verdade, sem o escurecido do texto. */
 @Composable
 private fun Swatch(b: CardBack, on: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val g = LocalGraph.current; val c = LocalColors.current; val scene by g.account.scene.collectAsState(); val src = remember { MutableInteractionSource() }; val shape = RoundedCornerShape(12.dp)
     val d = rememberBackdrop(b, c.accent, scene, true); val k by animateFloatAsState(if (on) 1f else 0f, label = "fundo")
     Column(modifier.press(src, 0.95f).clip(shape).selectable(on, src, LocalIndication.current, role = Role.RadioButton, onClick = onClick), Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) {
-        Box(Modifier.fillMaxWidth().aspectRatio(1.5f).border((1 + 1.5f * k).dp, mix(c.line, c.accent, k), shape).padding((4 * k).dp).clip(RoundedCornerShape((12 - 3 * k).dp))
-            .then(if (d != null) Modifier.backdrop(d, b.group == CardBack.Group.LIVE, false) else if (b == CardBack.LANES) Modifier.plate(c.accent, (12 - 3 * k).dp) else Modifier.background(c.raised)), Alignment.Center) {
+        val pic = Modifier.fillMaxWidth().aspectRatio(1.5f).border((1 + 1.5f * k).dp, mix(c.line, c.accent, k), shape).padding((4 * k).dp).clip(RoundedCornerShape((12 - 3 * k).dp))
+        @Composable fun BoxScope.Marks() {
             if (b == CardBack.PHOTO && d == null) Icon(Ico.IMAGE, 24.dp, c.accentText)
             if (on) Box(Modifier.align(Alignment.TopEnd).padding(6.dp).size(20.dp).clip(CircleShape).background(c.accent).border(1.dp, Color.White.copy(alpha = 0.5f), CircleShape), Alignment.Center) { Icon(Ico.CHECK, 13.dp, c.onAccent) }
         }
+        if (d != null) Scenery(d, b.group == CardBack.Group.LIVE, false, pic, Alignment.Center) { Marks() } else Box(pic.then(if (b == CardBack.LANES) Modifier.plate(c.accent, (12 - 3 * k).dp) else Modifier.background(c.raised)), Alignment.Center) { Marks() }
         Text(b.label, Modifier.padding(bottom = 4.dp), fontSize = 13.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal, color = if (on) c.text else c.dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
