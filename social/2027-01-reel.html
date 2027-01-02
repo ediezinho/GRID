@@ -1,0 +1,20 @@
+<!DOCTYPE html><html lang="pt-BR"><meta charset="utf-8"><title>Reel de janeiro de 2027</title><link rel="stylesheet" href="base.css">
+<style>
+  .v { position: relative; width: 1080px; height: 1920px; overflow: hidden; color: #fff; margin-bottom: 40px; } .v > * { position: absolute; }
+  body { background: transparent; } .cheio { background: #08090a; } .cheio::before { content: ""; position: absolute; inset: -10% auto -10% 52%; width: 90%; background: #e10600; transform: skewX(-12deg); }
+  .v h1 { top: 250px; font-size: 104px; } .v .leds { top: 190px; }
+  .aro { left: 170px; top: 520px; width: 740px; height: 1596px; border-radius: 92px; border: 18px solid #050606; box-shadow: 0 0 0 3px #4a5157; }
+  #masc { width: 704px; height: 1526px; margin: 0; } #masc div { inset: 0; border-radius: 74px; background: #fff; }
+</style><body>
+<!-- Montagem: social/reel.sh. O alto (até 180) e o pé (depois de 1560) ficam livres, porque o Instagram cobre com os botões. -->
+<div class="v cheio" id="fundo"></div><div class="v" id="aro"><div class="aro"></div></div><div class="v" id="masc"><div></div></div>
+<div class="v" id="t1" data-on="3"><h1>E se o painel fosse do seu jeito?</h1></div>
+<div class="v" id="t2" data-on="6"><h1>Arraste os cards para onde quiser</h1></div>
+<div class="v" id="t3" data-on="9"><h1>Pinte com a cor do seu carro</h1></div>
+<div class="v" id="t4" data-on="12"><h1>Analise até 8 sensores juntos</h1></div>
+<div class="v" id="fim" style="background:#e10600"><svg class="grande" style="left:72px;top:620px;width:936px" viewBox="0 -1.3 700.7 102.6"></svg><p style="top:830px;width:900px;font-size:58px;color:#fff">Painel OBD2 grátis para Android.</p><div class="pill" style="left:86px;top:1010px">pitdash.app</div><p style="top:1210px;width:900px;font-size:38px;color:#ffffffe0">Monte o painel com o carro parado.</p></div>
+<div class="v cheio" id="capa"><h1 style="top:330px;font-size:126px">Monte o painel do seu carro</h1><div class="cel" style="--l:720px;left:180px;top:810px;transform:rotate(6deg)"><img src="telas/analise.webp"></div></div>
+<script src="logo.js"></script><script>
+document.querySelectorAll('.grande').forEach((e) => { e.style.fill = 'currentColor'; e.innerHTML = L.map((d) => `<path d="${d}"/>`).join(''); });
+document.querySelectorAll('[data-on]').forEach((e) => e.insertAdjacentHTML('beforeend', `<div class="leds">${Array.from({ length: 12 }, (_, j) => `<i style="background:${j < e.dataset.on ? '#fff' : '#ffffff45'}"></i>`).join('')}</div>`));
+</script></body></html>

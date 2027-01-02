@@ -173,6 +173,39 @@ class SiteMediaTest {
         check(g.store.state.value.pages[0].cards.map { it.id } == listOf("radar", "v", "r", "a", "b")) { "um card não caiu no lugar" }
     }
 
+    /** Vídeo em pé para as redes: anda, arrasta cards, muda a cor e passa as páginas. A moldura e os textos entram na montagem. */
+    @Test @Config(qualifiers = "w411dp-h891dp-port-xhdpi") fun reel() {
+        val colors = listOf(0xFFE10600, 0xFFFFD600, 0xFF2E9BFF, 0xFF00D5C0); val base = g.store.state.value.pages
+        val radar = DashPage("an", "Análise", listOf(CardSpec("ra", CardType.CHART, sensors = listOf(S.RPM, S.V, S.THROTTLE, S.LOAD, S.COOLANT), chart = ChartKind.RADAR, w = 4, h = 4), CardSpec("li", CardType.CHART, sensors = listOf(S.RPM, S.V, S.THROTTLE, S.LOAD), chart = ChartKind.LINE, w = 4, h = 4)))
+        g.store.update { it.copy(pages = listOf(base[0], radar) + base.drop(1)) }
+        drive(62.0); accent.longValue = colors[0]; screen { Dash(0) }
+        fun gear(k: Int): Offset { val n = rule.onAllNodes(androidx.compose.ui.test.hasContentDescription("Configurar"))[k].fetchSemanticsNode().boundsInRoot; val t = rule.onAllNodes(androidx.compose.ui.test.hasContentDescription("Remover"))[k].fetchSemanticsNode().boundsInRoot; return Offset((n.left + t.right) / 2, n.center.y) }
+        fun button(name: String) = rule.onNode(androidx.compose.ui.test.hasContentDescription(name))
+        fun touch(block: androidx.compose.ui.test.TouchInjectionScope.() -> Unit) = rule.onAllNodes(isRoot())[0].performTouchInput(block)
+        var from = Offset.Zero; var to = Offset.Zero; val grab = Offset(0f, 96f)
+        // Pega o card de número k e solta sobre o de número t.
+        fun drag(f: Int, k: Int, t: Int) {
+            if (f == 0) { from = gear(k); to = gear(t) }
+            val e = ((f - 5) / 26f).coerceIn(0f, 1f).let { it * it * (3 - 2 * it) }; val p = from + grab + (to - from) * e
+            finger = p.takeIf { f < 36 }; touch { when (f) { 0 -> down(p); 36 -> up(); else -> moveTo(p) } }
+        }
+        fun swipe(f: Int) = touch { val p = Offset(width * (0.86f - 0.075f * f), height * 0.45f); finger = p.takeIf { f < 10 }; when (f) { 0 -> down(p); 10 -> up(); else -> moveTo(p) } }
+        film("reel", 16.0) { i ->
+            when (i) { 78 -> button("Editar painel").performTouchInput { down(center); up() }; 212 -> button("Concluir edição").performTouchInput { down(center); up() } }
+            when (i) { in 95..131 -> drag(i - 95, 1, 0); in 155..191 -> drag(i - 155, 3, 4); in 360..370 -> swipe(i - 360); in 420..430 -> swipe(i - 420) }
+            if (i in 232..352) { val k = (i - 232) / 30; val f = (i - 232) % 30; accent.longValue = if (k > 2) colors[3] else if (f < 18) colors[k] else mix(colors[k], colors[k + 1], (f - 18) / 12f) }
+        }
+    }
+
+    /** Telas paradas para as artes das redes. */
+    @Test @Config(qualifiers = "w411dp-h891dp-port-xhdpi") fun telas() {
+        drive(62.0); val page = mutableStateOf(0)
+        screen { androidx.compose.runtime.key(page.value) { if (page.value == 9) { LinkScreen({}) } else Dash(page.value) } }
+        for ((n, a, p) in listOf(Triple("vermelho", 0xFFE10600, 0), Triple("amarelo", 0xFFFFD600, 0), Triple("ciano", 0xFF00D5C0, 0), Triple("azul", 0xFF2E9BFF, 0), Triple("mapa", 0xFFE10600, 2), Triple("consumo", 0xFFE10600, 3), Triple("conexao", 0xFFFFD600, 9))) {
+            accent.longValue = a; page.value = p; repeat(20) { step(33); Thread.sleep(30) }; still("tela_$n")
+        }
+    }
+
     @Test fun cores() {
         drive(33.0); screen { Dash(0) }
         for ((n, a) in listOf("ciano" to 0xFF00D5C0, "amarelo" to 0xFFFFD600, "vermelho" to 0xFFE10600, "azul" to 0xFF2E9BFF, "verde" to 0xFFB6FF00, "rosa" to 0xFFFF2E93)) for (d in listOf(true, false)) {
