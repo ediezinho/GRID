@@ -1,7 +1,7 @@
 ---
 import "../styles/texto.css";
 import Base from "../layouts/Base.astro";
-import { AUTOR, EMAIL, GITHUB } from "../config";
+import { AUTOR, EMAIL, GITHUB, INSTAGRAM } from "../config";
 ---
 <Base titulo="Sobre o PITDASH e os nossos artigos" resumo="Quem faz o PITDASH, por que ele é grátis, como os artigos são escritos e conferidos e como avisar a gente de um erro." migalhas={[["Sobre", "/sobre"]]} autor pagina="AboutPage" principal="/#org">
   <article class="leitura"><div class="wrap">
@@ -25,7 +25,7 @@ import { AUTOR, EMAIL, GITHUB } from "../config";
       <h2>Correções</h2>
       <p>Quando mudamos algo importante, a data de última atualização muda junto. Se você achou um erro, <a href={`${GITHUB}/issues`} rel="noopener">conte para a gente no GitHub</a>, onde as mensagens são públicas, ou escreva para o e-mail abaixo.</p>
       <h2 id="contato">Contato</h2>
-      <p>Dúvidas, sugestões e parcerias: <a href={`mailto:${EMAIL}`}>{EMAIL}</a>.</p>
+      <p>Dúvidas, sugestões e parcerias: <a href={`mailto:${EMAIL}`}>{EMAIL}</a>. Novidades no Instagram: <a href={INSTAGRAM} rel="me noopener">@pitdash.app</a>.</p>
       <h2>Privacidade</h2>
       <p>O que o app e este site guardam está em <a href="/privacidade">Privacidade</a>. As regras de uso estão nos <a href="/termos">Termos de uso</a>.</p>
     </div>

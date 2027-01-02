@@ -1,5 +1,5 @@
 import { getCollection } from "astro:content";
-import { APK, AUTOR, GITHUB, RESUMO } from "../config";
+import { APK, AUTOR, GITHUB, INSTAGRAM, RESUMO } from "../config";
 
 /**
  * As pessoas, funções e assuntos do PITDASH e como eles se ligam.
@@ -24,7 +24,7 @@ const assunto = (id: string, nome: string, tipo: string, texto: string, iguais: 
 
 const FIXAS: Entidade[] = [
   { id: "eduardo", nome: AUTOR.nome, grupo: "projeto", tipo: "Pessoa", schema: "Person", texto: `${AUTOR.cargo}. ${AUTOR.sobre}`, ref: AUTOR.url, pagina: AUTOR.url, iguais: [AUTOR.linkedin] },
-  { id: "projeto", nome: "Projeto PITDASH", grupo: "projeto", tipo: "Organização", schema: "Organization", texto: "Projeto independente brasileiro que faz o aplicativo e este site.", ref: "/#org", pagina: "/sobre", iguais: [GITHUB] },
+  { id: "projeto", nome: "Projeto PITDASH", grupo: "projeto", tipo: "Organização", schema: "Organization", texto: "Projeto independente brasileiro que faz o aplicativo e este site.", ref: "/#org", pagina: "/sobre", iguais: [INSTAGRAM, GITHUB] },
   { id: "app", nome: "PITDASH", grupo: "projeto", tipo: "Aplicativo", schema: "MobileApplication", texto: RESUMO, ref: "/#app", pagina: "/" },
 
   funcao("painel", "Painel personalizável", "Cards de giro, velocidade e sensores que cada pessoa arrasta, aumenta e pinta com a cor que quiser."),

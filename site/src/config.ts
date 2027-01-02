@@ -1,6 +1,7 @@
 /** Tudo que muda sem mexer no desenho do site. Um link vazio deixa o botão desativado, com "em breve". */
 export const REPO = "ediezinho/GRID";
 export const GITHUB = `https://github.com/${REPO}`;
+export const INSTAGRAM = "https://www.instagram.com/pitdash.app/";
 export const APK = `${GITHUB}/releases/latest`;
 export const LINKS = {
   play: "",
